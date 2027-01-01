@@ -6,7 +6,7 @@ in dated batches rather than copied on every change. The copied files are identi
 source except the installer banner lines.
 
 - **Source repo:** [`Camwyn-Co/camwyn-agent-skills`](https://github.com/Camwyn-Co/camwyn-agent-skills)
-- **Last refresh:** 2027-01-01, from source commit `a254064`.
+- **Last refresh:** 2027-01-01, from source commit `c872b36`.
 
 ## What's in the subset
 
@@ -37,6 +37,8 @@ Kit-only files, not synced: `scripts/setup-windows.ps1`, `scripts/setup-mac.sh`,
   version check") instead of naming one MCP server's tools.
 - The AI Constitution defaults to `AI-CONTEXT.md` at the vault root everywhere;
   `vault-template/AI CONTEXT.md` was renamed to match.
+- The installers never delete a real file in `~/.agents/rules`; a differing one is skipped and
+  reported.
 - New, all opt-in: SessionStart checks for a Publishing Calendar note and Syncthing sync health,
   project aliases that point at a full vault path, and queue flushes that keep skipped items.
 
