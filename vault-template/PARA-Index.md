@@ -15,24 +15,6 @@ Authoritative Map of Content (MOC) organizing all active projects, operational a
 
 ---
 
-## 🏗️ Architecture Overview
-
-```mermaid
-graph TD
-  Hub["🧠 Second Brain (Master Index)"]
-  P["🚀 Projects (Active Initiatives)"]
-  A["📐 Areas (Standards & Directives)"]
-  R["📚 Resources (Knowledge & References)"]
-  Arc["📦 Archives (Historical Records)"]
-
-  Hub --> P
-  Hub --> A
-  Hub --> R
-  Hub --> Arc
-```
-
----
-
 ## 🚀 1. Projects (Active Initiatives & Sprints)
 
 Active codebases, campaigns, client deliverables, and goal-oriented initiatives with clear completion criteria:
@@ -40,13 +22,6 @@ Active codebases, campaigns, client deliverables, and goal-oriented initiatives 
 | Project | Domain / Area | Status | Scope / Focus | Quick Links |
 | :--- | :--- | :--- | :--- | :--- |
 | **[[Projects/_template-project/Overview\|Sample Project Alpha]]** | Operations | `Active` | Example project deliverable | [[Projects/_template-project/Worklog\|Worklog]] · [[Projects/_template-project/Tasks\|Tasks]] |
-
-```dataview
-TABLE status AS "Status", file.mtime AS "Last Modified"
-FROM "Projects"
-WHERE type = "project"
-SORT file.mtime DESC
-```
 
 ---
 
@@ -56,18 +31,15 @@ Long-term standards, governance models, and recurring responsibilities that gove
 
 | Domain Area | Lead MOC / Guide | Core Scope & Directives |
 | :--- | :--- | :--- |
-| **00 Brand & Strategy** | `[[Areas/README\|Strategy Overview]]` | `[[AI CONTEXT\|AI Constitution]]` |
+| **00 Brand & Strategy** | `[[Areas/README\|Strategy Overview]]` | `[[AI-CONTEXT\|AI Constitution]]` |
 
 ---
 
 ## 📋 3. Vault-Wide Active Tasks
 
-```dataview
-TASK
-FROM "Projects"
-WHERE !completed
-GROUP BY file.folder
-```
+Open items from each active project's `Tasks.md`, listed by project. `/obsidian-index` rewrites this list as plain markdown:
+
+- **[[Projects/_template-project/Tasks\|Sample Project Alpha]]**: <open task>
 
 ---
 

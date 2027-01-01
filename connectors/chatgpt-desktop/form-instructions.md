@@ -5,7 +5,7 @@ OpenAI provides a visual modal form in the **ChatGPT Desktop App** (Windows and 
 > **Prerequisite:** Connecting custom MCP servers in ChatGPT requires **Plus, Pro, Business,
 > Enterprise, or Edu** — not available on the Free plan. (Separately, ChatGPT's own upload-based
 > Skills feature is Business/Enterprise/Edu-only, but this setup doesn't use it — grounding on
-> `AI CONTEXT.md` comes from the pasted custom-instructions block below, available on any paid
+> `AI-CONTEXT.md` comes from the pasted custom-instructions block below, available on any paid
 > plan.)
 
 ---
@@ -74,13 +74,14 @@ Fill out the form fields as follows:
 In your **ChatGPT Custom Instructions** (or Custom GPT / Project settings), paste this block so ChatGPT automatically recognizes and prioritizes the vault:
 
 ```markdown
-You have direct access to our local Obsidian Second Brain via the connected `obsidian` MCP tools (`obsidian_search_vault`, `obsidian_read_note`, `obsidian_create_note`, `obsidian_edit_note`).
+You have direct access to our local Obsidian Second Brain via the connected `obsidian` MCP tools, which can search, read, create and edit notes.
 
 Key Directives:
-1. Always search or read vault notes (specifically `AI CONTEXT.md` and active project notes) before answering strategic questions or drafting copy.
-2. When creating notes, use standardized markdown formatting, clean kebab-case filenames, and frontmatter.
-3. When updating worklogs, append timestamped updates using the format `### YYYY-MM-DD — @author`.
-4. When asked for a status update or "what's going on," also check the `00-INBOX/` folder (excluding its `Processed/` subfolder) for unfiled notes and mention how many there are, especially any that look more than a week old. Never move or delete an inbox note without being asked — just flag it and offer to help file it.
+1. Always search or read vault notes (specifically `AI-CONTEXT.md` and active project notes) before answering strategic questions or drafting copy.
+2. Read a note before editing it, and edit with the version check so a concurrent change isn't overwritten.
+3. When creating notes, use standardized markdown formatting, clean kebab-case filenames, and frontmatter.
+4. When updating worklogs, append timestamped updates using the format `### YYYY-MM-DD — @author`.
+5. When asked for a status update or "what's going on," also check the `00-INBOX/` folder (excluding its `Processed/` subfolder) for unfiled notes and mention how many there are, especially any that look more than a week old. Never move or delete an inbox note without being asked — just flag it and offer to help file it.
 ```
 
 > **Why this can't run on its own schedule:** ChatGPT's scheduled tasks don't inherit this MCP

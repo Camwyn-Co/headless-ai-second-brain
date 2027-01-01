@@ -60,7 +60,7 @@ if [ ! -f "$SCRIPT_DIR/../install.sh" ]; then
     echo "     out of it first."
     exit 1
 fi
-echo "  (If Claude Code/Desktop or Antigravity aren't detected, this may ask a"
+echo "  (If Claude Code/Desktop isn't detected, this may ask a"
 echo "   yes/no question before continuing.)"
 bash "$SCRIPT_DIR/../install.sh"
 
@@ -70,7 +70,6 @@ echo "[4/4] Next Steps for Your AI Desktop App:"
 echo "  Full setup steps for each app, including plan requirements, live in:"
 echo "    - ChatGPT Desktop:  connectors/chatgpt-desktop/form-instructions.md"
 echo "    - Claude Desktop:   connectors/claude-desktop/claude_desktop_config.json"
-echo "    - Antigravity:      connectors/antigravity-ide/mcp_config.json (already linked above if detected)"
 echo "    - Cursor:           README.md, 'Step 2' section (per-project, manual copy)"
 echo ""
 echo "✨ Setup Complete!"

@@ -11,75 +11,23 @@ description: >
 
 Interactive configuration wizard for connecting AI agent workflows to your Obsidian knowledge base.
 
-## 0. Multi-Provider Detection & Health Check
+## 0. Connection Check
 
-Before attempting any vault operations, detect available communication providers:
+The suite reaches the vault through one headless MCP server,
+[`obsidian-mcp`](https://github.com/StevenStavrakis/obsidian-mcp), which works on the vault's
+files directly. The Obsidian desktop app doesn't need to be open.
 
-1. **Provider Auto-Detection Priority**:
-   - Check `.agents/obsidian-config.json` for `provider` (defaults to `"auto"`).
-   - **Provider 1: Headless MCP / In-App MCP Toolset (`headless_mcp` / `mcp_connector`)**:
-     - Check if `obsidian_list_vaults` exists in the active agent tool definitions and responds.
-     - If available, probe succeeded using native MCP tools.
-   - **Provider 2: Obsidian Local REST API (`local_rest_api`)**:
-     - If MCP toolset is not present or user selected `local_rest_api`:
-     - Test HTTPS connection to `https://127.0.0.1:27124/` using `OBSIDIAN_REST_API_KEY` (or key from config).
-     - If reachable (HTTP 200 / authentication verified), probe succeeded via Local REST API.
-
-2. **If Neither Provider is Detected**:
-   - **Immediately stop** the setup wizard.
-   - Present a clear, actionable diagnostic guide with setup options for both providers:
+1. Check that the Obsidian MCP tools are present in the active tool definitions and that
+   listing vaults responds.
+2. **If they aren't there**, stop the wizard and show this setup guide:
 
 ```markdown
-> 🛑 **Obsidian Provider Not Detected or Unreachable**
+> 🛑 **Obsidian MCP Not Detected or Unreachable**
 >
-> To connect your AI agent to your Obsidian vault, choose one of the following two providers:
+> Connect the headless [`obsidian-mcp`](https://github.com/StevenStavrakis/obsidian-mcp) server.
 >
-> ---
->
-> ### Option A: Headless MCP Server (Recommended for CLI / Background Agents)
-> Uses [`obsidian-mcp`](https://github.com/StevenStavrakis/obsidian-mcp). Operates directly on vault files without requiring the Obsidian desktop app to be open.
->
-> #### 1. Antigravity IDE
-> Add to `~/.gemini/config/mcp_config.json`:
-> **Windows**:
-> ```json
-> {
->   "mcpServers": {
->     "obsidian": {
->       "command": "cmd.exe",
->       "args": [
->         "/c",
->         "npx",
->         "-y",
->         "obsidian-mcp",
->         "serve",
->         "--vault",
->         "<vault_name>=<absolute_path_to_vault>"
->       ]
->     }
->   }
-> }
-> ```
-> **macOS / Linux**:
-> ```json
-> {
->   "mcpServers": {
->     "obsidian": {
->       "command": "npx",
->       "args": [
->         "-y",
->         "obsidian-mcp",
->         "serve",
->         "--vault",
->         "<vault_name>=<absolute_path_to_vault>"
->       ]
->     }
->   }
-> }
-> ```
->
-> #### 2. Claude Desktop / Claude Code
-> Add to `claude_desktop_config.json`:
+> #### Claude Desktop / Claude Code
+> Add to `claude_desktop_config.json` (or `claude mcp add` for Claude Code):
 > ```json
 > {
 >   "mcpServers": {
@@ -98,25 +46,11 @@ Before attempting any vault operations, detect available communication providers
 > ```
 > *(On Windows, use `command: "cmd.exe"` with `args: ["/c", "npx", ...]`)*.
 >
-> #### 3. Cursor
+> #### Cursor
 > Under **Cursor Settings > Features > MCP Servers**, add:
 > - **Name**: `obsidian`
 > - **Type**: `command`
 > - **Command**: `npx -y obsidian-mcp serve --vault <vault_name>=<absolute_path_to_vault>`
->
-> ---
->
-> ### Option B: Obsidian Local REST API Plugin (Recommended for Live Desktop Users)
-> Uses the [Obsidian Local REST API](https://github.com/coddingtonbear/obsidian-local-rest-api) community plugin. Integrates with live Obsidian desktop plugins (Dataview, Graph View, and canvas refresh).
->
-> 1. In Obsidian, open **Settings > Community plugins > Browse** and install **Local REST API**.
-> 2. Enable the plugin and copy your generated **API Key** from the plugin settings.
-> 3. Export your API key in your shell profile or environment:
->    - **Windows (PowerShell)**: `[Environment]::SetEnvironmentVariable("OBSIDIAN_REST_API_KEY", "<your_api_key>", "User")`
->    - **macOS / Linux**: `export OBSIDIAN_REST_API_KEY="<your_api_key>"`
-> 4. In `.agents/obsidian-config.json`, set `"provider": "local_rest_api"`.
->
-> ---
 >
 > 🔄 **After Setup**: Restart or reload your AI agent session, then re-run `/obsidian-setup`.
 ```
@@ -125,14 +59,11 @@ Before attempting any vault operations, detect available communication providers
 
 ## 1. Vault Discovery & Configuration
 
-1. **Resolve Provider**:
-   - If multiple providers respond, prompt the user for their preferred provider (`headless_mcp`, `local_rest_api`, or `auto`).
-2. **List Available Vaults**:
-   - **MCP**: Call `obsidian_list_vaults` to discover all mounted vault IDs.
-   - **Local REST API**: Query `/` to confirm the connected active vault.
-3. **Confirm Default Vault**:
+1. **List Available Vaults**:
+   - List the vaults the MCP server has mounted.
+2. **Confirm Default Vault**:
    - Prompt the user to select or confirm the primary vault (e.g., `personal` or `work`).
-4. **Persist Configuration**:
+3. **Persist Configuration**:
    - Save or update `.agents/obsidian-config.json`:
      ```json
      {
@@ -143,31 +74,8 @@ Before attempting any vault operations, detect available communication providers
          "resources_dir": "Resources",
          "archives_dir": "Archives"
        },
-       "provider": "auto",
-       "providers": {
-         "headless_mcp": {
-           "type": "mcp_toolset",
-           "description": "Direct filesystem headless MCP server via npx obsidian-mcp"
-         },
-         "local_rest_api": {
-           "type": "https_rest",
-           "base_url": "https://127.0.0.1:27124",
-           "api_key_env": "OBSIDIAN_REST_API_KEY",
-           "insecure_ssl": true
-         },
-         "mcp_connector": {
-           "type": "in_app_mcp",
-           "description": "In-app Obsidian community plugin (obsidian-mcp-plugin) exposing MCP tools"
-         }
-       },
        "default_vault": "main",
-       "organization_nesting": "auto",
-       "worktree_support": true,
        "adrs_per_context_limit": 5,
-       "dataview": {
-         "enabled": true,
-         "render_dynamic_queries": true
-       },
        "auto_sync": {
          "enabled": true,
          "on_commit": true,
@@ -197,25 +105,25 @@ Before attempting any vault operations, detect available communication providers
 Validate that the vault adheres to Tiago Forte's **PARA** organizational model:
 
 1. **Projects Directory (`Projects/`)**:
-   - Query `obsidian_search_vault` with `scope: "Projects"`.
+   - Search the vault within `Projects/`.
    - Purpose: Active repositories, codebases, deliverables, and goal-oriented initiatives.
-   - If missing, create `Projects/` via `obsidian_create_directory`.
+   - If missing, create the `Projects/` folder.
 
 2. **Areas Directory (`Areas/`)**:
-   - Query `obsidian_search_vault` with `scope: "Areas"`.
+   - Search the vault within `Areas/`.
    - Purpose: Ongoing standards, architectural principles, voice/tone rules, and design systems.
    - *Legacy Fallback*: If `System/` exists, ask user if they want to retain it or migrate to `Areas/`.
-   - If missing and no `System/` exists, create `Areas/` via `obsidian_create_directory`.
+   - If missing and no `System/` exists, create the `Areas/` folder.
 
 3. **Resources Directory (`Resources/`)**:
-   - Query `obsidian_search_vault` with `scope: "Resources"`.
+   - Search the vault within `Resources/`.
    - Purpose: Reference libraries, external API specs, prompt playbooks, and cheat-sheets.
-   - If missing, create `Resources/` via `obsidian_create_directory`.
+   - If missing, create the `Resources/` folder.
 
 4. **Archives Directory (`Archives/`)**:
-   - Query `obsidian_search_vault` with `scope: "Archives"`.
+   - Search the vault within `Archives/`.
    - Purpose: Inactive projects, deprecated architectures, and rotated historical worklogs (`Archives/Worklogs/`).
-   - If missing, create `Archives/` via `obsidian_create_directory`.
+   - If missing, create the `Archives/` folder.
 
 ---
 
@@ -305,27 +213,16 @@ Shared reference materials, API contracts, prompt packs, and technical cheatshee
 
 ---
 
-## 3.5 The AI Constitution (`AI CONTEXT.md`)
+## 3.5 The AI Constitution (`AI-CONTEXT.md`)
 
-Check for `<vault_root>/<ai_context.path>` (default `AI CONTEXT.md` at vault root — this must
-match whatever filename `obsidian-rag-grounding` actually looks for; don't let the two drift).
-This
-is the one note every downstream skill (`obsidian-rag-grounding` first and foremost) reads
+Check for `<vault_root>/<ai_context.path>` (default `AI-CONTEXT.md` at vault root, the same
+default `obsidian-rag-grounding` reads; don't let the two drift). This is the one note every downstream skill (`obsidian-rag-grounding` first and foremost) reads
 before anything else — voice thesis, banned vocabulary, archetype rules, and non-negotiable
 operational guardrails, all in one short file.
 
 If missing, offer to bootstrap it from `skills/obsidian-rag/templates/AI-CONTEXT.md.example`.
 Do not fill in the placeholders yourself — ask the user for their operating thesis, banned
 words, and archetypes, or leave them as visible `<placeholder>` text for them to fill in later.
-
-### Visual Boards: Default Off
-Ask the user directly: *"Generate Canvas boards and Mermaid diagrams for every project
-(visual, but only useful when someone opens Obsidian), or keep notes plain-text only (leaner
-for agents, matches a headless workflow)?"* Persist the answer to `visual_boards.enabled`.
-Default to `false` for new vaults — a plain-text `Overview.md` is what every agent actually
-reads on every grounding call; Canvas/Mermaid ceremony is opt-in polish for humans who do open
-the app. An existing vault with `Dashboard.canvas` files already in place may prefer `true` to
-avoid orphaning them — ask rather than assume.
 
 ---
 

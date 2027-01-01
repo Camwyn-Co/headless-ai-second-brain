@@ -1,6 +1,8 @@
 # Claude Code SessionStart adapter -> Obsidian workflow briefing.
 # stdout is injected by Claude Code as session context. Emits, when relevant:
 #   - stale site-health audit reminders   (opt-in: only when obsidian-config.json `site_audit.sites` is set)
+#   - due-or-overdue Publishing Calendar queue items (opt-in: only when obsidian-config.json `publishing_calendar.path` is set)
+#   - Syncthing vault-sync problems       (opt-in: only when obsidian-config.json `syncthing_health.enabled` is true)
 #   - a pending Obsidian live-sync queue for the current project, auto-draining it when the vault is reachable
 # Read-only w.r.t. the repo. Never fails the session. Prints nothing when all is current.
 #
@@ -53,7 +55,94 @@ try {
         }
     }
 
-    # --- 2. Pending Obsidian live-sync queue for this project ---
+    # --- 2. Publishing Calendar due-check (opt-in via config `publishing_calendar.path`) ---
+    if ($cfg -and $cfg.publishing_calendar -and $cfg.publishing_calendar.path -and $vault) {
+        $calRel = [string]$cfg.publishing_calendar.path
+        $calPath = Join-Path $vault ($calRel -replace '/', '\')
+        if (Test-Path $calPath) {
+            $today = Get-Date -Format 'yyyy-MM-dd'
+            $dueRows = New-Object System.Collections.Generic.List[string]
+            $calLines = Get-Content $calPath
+            foreach ($line in $calLines) {
+                # Table rows look like: | **Tue, Sep 15, 2026** | window | **Title** | archetype | home | Status | coverage |
+                if ($line -match '^\|\s*\*\*([A-Za-z]{3}),\s*([A-Za-z]{3})\s+(\d{1,2}),\s*(\d{4})\*\*\s*\|.*\|\s*\*\*([^*]+)\*\*\s*\|') {
+                    $monAbbr = $Matches[2]; $day = [int]$Matches[3]; $year = [int]$Matches[4]; $title = $Matches[5]
+                    if ($line -match '✅|Published') { continue }
+                    $rowDate = $null
+                    try { $rowDate = [datetime]::ParseExact("$monAbbr $day $year", 'MMM d yyyy', $null) } catch {}
+                    if ($rowDate -and $rowDate.ToString('yyyy-MM-dd') -le $today) {
+                        $dueRows.Add("$title (was due $($rowDate.ToString('yyyy-MM-dd')))")
+                    }
+                }
+            }
+            if ($dueRows.Count -gt 0) {
+                $lines.Add("PUBLISHING CALENDAR - due or overdue, not yet marked Published:")
+                foreach ($r in $dueRows) { $lines.Add("  - $r") }
+            }
+        }
+    }
+
+    # --- 3. Syncthing vault-sync health (opt-in: only when obsidian-config.json `syncthing_health.enabled` is true) ---
+    # For setups where Syncthing to a remote peer is what keeps the local vault current.
+    # Silent when healthy; 3s timeouts so it never stalls a session.
+    if ($cfg -and $cfg.syncthing_health -and $cfg.syncthing_health.enabled) {
+        $stCfg = Join-Path $env:LOCALAPPDATA 'Syncthing\config.xml'
+        $peerName = if ($cfg.syncthing_health.peer_name) { [string]$cfg.syncthing_health.peer_name } else { 'vault-server' }
+        # Vault note with your sync troubleshooting steps; appended to problem messages when set.
+        $runbookHint = if ($cfg.syncthing_health.runbook) { " (see $([string]$cfg.syncthing_health.runbook))" } else { '' }
+        $problems = New-Object System.Collections.Generic.List[string]
+        $key = $null; $addr = '127.0.0.1:8384'; $scheme = 'https'
+        if (Test-Path $stCfg) {
+            try {
+                [xml]$x = Get-Content $stCfg -Raw
+                $key = [string]$x.configuration.gui.apikey
+                if ($x.configuration.gui.address) { $addr = [string]$x.configuration.gui.address }
+                if ($x.configuration.gui.tls -eq 'false') { $scheme = 'http' }
+            } catch {}
+        }
+        function Get-StJson($path) {
+            # curl.exe -k: the local GUI cert is self-signed, and Windows PowerShell 5.1 has no -SkipCertificateCheck.
+            $out = & curl.exe -sk --max-time 3 -H "X-API-Key: $key" "${scheme}://$addr$path" 2>$null
+            if ($LASTEXITCODE -ne 0 -or -not $out) { return $null }
+            try { return ($out -join "`n") | ConvertFrom-Json } catch { return $null }
+        }
+        if (-not $key) {
+            $problems.Add("Syncthing config/API key not found at $stCfg - cannot check vault sync.")
+        } else {
+            $conns = Get-StJson '/rest/system/connections'
+            if (-not $conns) {
+                $problems.Add("Syncthing is not responding on $addr - the laptop vault is NOT syncing. Start the 'Syncthing' scheduled task.")
+            } else {
+                $devs = Get-StJson '/rest/config/devices'
+                $peer = @($devs) | Where-Object { $_.name -eq $peerName } | Select-Object -First 1
+                if (-not $peer) {
+                    $problems.Add("Syncthing has no device named '$peerName' - check peer_name in obsidian-config.json.")
+                } else {
+                    $c = $conns.connections.($peer.deviceID)
+                    if (-not $c -or -not $c.connected) {
+                        $problems.Add("Syncthing peer '$peerName' is DISCONNECTED - vault changes are not flowing either way. Check that port 22000 TCP+UDP is open on the peer's host and any cloud firewall in front of it$runbookHint.")
+                    }
+                }
+                # Pipe through ForEach-Object: Windows PowerShell 5.1 hands back the JSON array as one object.
+                foreach ($f in @(Get-StJson '/rest/config/folders' | ForEach-Object { $_ })) {
+                    if (-not $f -or $f.paused) { if ($f -and $f.paused) { $problems.Add("Syncthing folder '$($f.label)' is PAUSED.") }; continue }
+                    $s = Get-StJson "/rest/db/status?folder=$($f.id)"
+                    if (-not $s) { continue }
+                    if ($s.state -eq 'error' -or $s.errors -gt 0 -or $s.pullErrors -gt 0) {
+                        $problems.Add("Syncthing folder '$($f.label)': state=$($s.state), errors=$($s.errors + $s.pullErrors) - $($s.error)")
+                    } elseif ($s.state -eq 'idle' -and $s.needTotalItems -gt 0) {
+                        $problems.Add("Syncthing folder '$($f.label)': idle but still needs $($s.needTotalItems) item(s) from the peer.")
+                    }
+                }
+            }
+        }
+        if ($problems.Count -gt 0) {
+            $lines.Add("VAULT SYNC (Syncthing) - problem:")
+            foreach ($p in $problems) { $lines.Add("  - $p") }
+        }
+    }
+
+    # --- 4. Pending Obsidian live-sync queue for this project ---
     $queuePath = Join-Path $cwd '.agents\pending-sync.json'
     if (Test-Path $queuePath) {
         $q = Get-Content $queuePath -Raw | ConvertFrom-Json
@@ -69,7 +158,19 @@ try {
                 if ($after -eq 0) {
                     $lines.Add("OBSIDIAN LIVE-SYNC: auto-drained $n queued milestone(s) into the vault Worklog on session start.")
                 } else {
-                    $lines.Add("OBSIDIAN LIVE-SYNC: $after of $n milestone(s) still queued after auto-flush (target Worklog missing?) - run /obsidian-flush or the obsidian-auto-sync skill.")
+                    # Name any target folders that don't exist: the usual cause is a repo name with no vault home
+                    $missing = @()
+                    try {
+                        $missing = @(@(Get-Content $queuePath -Raw | ConvertFrom-Json) |
+                            ForEach-Object { [string]$_.target_path } | Where-Object { $_ } | Sort-Object -Unique |
+                            Where-Object { -not (Test-Path (Join-Path $vault ((Split-Path $_ -Parent) -replace '/', '\'))) })
+                    } catch {}
+                    if ($missing.Count -gt 0) {
+                        $repoName = Split-Path $cwd -Leaf
+                        $lines.Add("OBSIDIAN LIVE-SYNC: $after of $n milestone(s) stuck - vault folder missing for: $($missing -join ', '). Do NOT create it. Find this venture's existing home in the vault (often under Areas/), confirm it with the user, then add `"$repoName`": `"<vault folder>`" to project_aliases in ~/.agents/obsidian-config.json and fix target_path in .agents/pending-sync.json.")
+                    } else {
+                        $lines.Add("OBSIDIAN LIVE-SYNC: $after of $n milestone(s) still queued after auto-flush - run /obsidian-flush or the obsidian-auto-sync skill.")
+                    }
                 }
             } else {
                 $lines.Add("OBSIDIAN LIVE-SYNC: $n milestone(s) queued in .agents/pending-sync.json - vault unreachable; drain via the obsidian-auto-sync skill (etag-safe) or /obsidian-flush.")

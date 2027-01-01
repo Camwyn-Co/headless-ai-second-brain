@@ -47,7 +47,7 @@ first — this skill is the mechanism for *establishing* what it *maintains*.
 
 ## 3. Re-syncing an Existing Mirror
 
-1. Read both files (`obsidian_read_note` for the vault side, capturing its etag; the local
+1. Read both files (the vault note through the Obsidian MCP, keeping its version; the local
    file tools for the repo side).
 2. Diff them substantively — ignore known-and-expected format differences (frontmatter shape,
    link syntax, an added H1/excerpt) and look for actual content divergence: sections one side
@@ -67,5 +67,5 @@ first — this skill is the mechanism for *establishing* what it *maintains*.
   `content-mirror-sync.md` ever does on its own initiative.
 - **Never fabricate the other side's content** if it's unreachable this session (repo not
   open, vault MCP disconnected). Say so and stop.
-- **Read before writing**, same as every other skill in this suite — use `if_match`/etag
-  guards on the vault side.
+- **Read before writing**, same as every other skill in this suite — edit the vault side with
+  the version check.

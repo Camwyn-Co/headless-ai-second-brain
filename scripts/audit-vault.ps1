@@ -334,6 +334,7 @@ $auditResults = [PSCustomObject]@{
     StubNotesCount        = $stubNotes.Count
     StubNotes             = $stubNotes
     SchemaWarningsCount   = $schemaWarnings.Count
+    SchemaWarnings        = $schemaWarnings
     InboxTotalCount       = $inboxItems.Count
     InboxStaleCount       = $inboxStaleItems.Count
     InboxStaleItems       = $inboxStaleItems
@@ -362,8 +363,22 @@ if ($Format -eq "Markdown") {
     [void]$sb.AppendLine("| Project Companion Gaps | $($missingCompanions.Count) | $(if ($missingCompanions.Count -eq 0) { 'Complete' } else { 'Missing Files' }) |")
     [void]$sb.AppendLine("| Stub Notes (<30 chars) | $($stubNotes.Count) | $(if ($stubNotes.Count -eq 0) { 'Clean' } else { 'Review Stubs' }) |")
     [void]$sb.AppendLine("| Orphan Notes | $($orphanNotes.Count) | Review backlinks |")
+    [void]$sb.AppendLine("| Missing Frontmatter | $($schemaWarnings.Count) | $(if ($schemaWarnings.Count -eq 0) { 'Clean' } else { 'Needs Frontmatter' }) |")
     [void]$sb.AppendLine("")
-    
+
+    if ($schemaWarnings.Count -gt 0) {
+        [void]$sb.AppendLine("### Missing Frontmatter Details ($($schemaWarnings.Count))")
+        [void]$sb.AppendLine("| Note | Issue |")
+        [void]$sb.AppendLine("|---|---|")
+        foreach ($w in ($schemaWarnings | Select-Object -First 25)) {
+            [void]$sb.AppendLine("| $($w.File) | $($w.Issue) |")
+        }
+        if ($schemaWarnings.Count -gt 25) {
+            [void]$sb.AppendLine("*... and $($schemaWarnings.Count - 25) more.*")
+        }
+        [void]$sb.AppendLine("")
+    }
+
     if ($brokenLinks.Count -gt 0) {
         [void]$sb.AppendLine("### Broken Link Details ($($brokenLinks.Count))")
         [void]$sb.AppendLine("| Source Note | Line | Broken Target | Type |")
@@ -419,6 +434,7 @@ if ($Format -eq "Markdown") {
     Write-Host "  - Companion Gaps     : $($missingCompanions.Count)" -ForegroundColor $(if ($missingCompanions.Count -eq 0) { 'Green' } else { 'Yellow' })
     Write-Host "  - Stub Notes         : $($stubNotes.Count)" -ForegroundColor $(if ($stubNotes.Count -eq 0) { 'Green' } else { 'Gray' })
     Write-Host "  - Orphan Notes       : $($orphanNotes.Count)" -ForegroundColor Gray
+    Write-Host "  - Missing Frontmatter: $($schemaWarnings.Count)" -ForegroundColor $(if ($schemaWarnings.Count -eq 0) { 'Green' } else { 'Red' })
     $nonMarkdownInboxCount = @($inboxItems | Where-Object { -not $_.IsMarkdown }).Count
     Write-Host "  - Inbox Backlog      : $($inboxItems.Count) total ($nonMarkdownInboxCount non-markdown), $($inboxStaleItems.Count) stale (>$staleAfterDays days)" -ForegroundColor $(if ($inboxStaleItems.Count -eq 0) { 'Green' } else { 'Yellow' })
 
@@ -429,6 +445,16 @@ if ($Format -eq "Markdown") {
         }
         if ($brokenLinks.Count -gt 15) {
             Write-Host "  ... and $($brokenLinks.Count - 15) more." -ForegroundColor Gray
+        }
+    }
+
+    if ($schemaWarnings.Count -gt 0) {
+        Write-Host "`nMissing Frontmatter ($($schemaWarnings.Count)):" -ForegroundColor Red
+        foreach ($w in ($schemaWarnings | Select-Object -First 15)) {
+            Write-Host "  $($w.File)" -ForegroundColor DarkYellow
+        }
+        if ($schemaWarnings.Count -gt 15) {
+            Write-Host "  ... and $($schemaWarnings.Count - 15) more." -ForegroundColor Gray
         }
     }
 

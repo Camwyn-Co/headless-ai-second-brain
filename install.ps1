@@ -12,9 +12,7 @@ param (
     # Force Claude Code/Desktop install on or off without the interactive prompt.
     # Leave unset to auto-detect, and ask only when detection is inconclusive.
     [switch]$InstallClaude,
-    [switch]$SkipClaude,
-    [switch]$InstallAntigravity,
-    [switch]$SkipAntigravity
+    [switch]$SkipClaude
 )
 
 Write-Host "========================================" -ForegroundColor Cyan
@@ -132,13 +130,13 @@ function Mirror-SkillsFrom {
 # --- Target 1: ~/.agents/skills — always installed. This is the repo's own base/neutral
 # location, not a specific vendor's app folder, and it's what Codex (OpenAI) and the emerging
 # cross-tool SKILL.md convention read directly. No detection needed here.
-Write-Host "`n[1/3] Installing to $AgentsSkillsDir (Codex + open-standard tools)..." -ForegroundColor Yellow
+Write-Host "`n[1/2] Installing to $AgentsSkillsDir (Codex + open-standard tools)..." -ForegroundColor Yellow
 $installedSkills = Install-SkillsTo -Dest $AgentsSkillsDir -Label "agents"
 
 # --- Target 2: ~/.claude/skills — Claude Code's own directory (Claude Code does not read
 # ~/.agents/skills natively). Only written if Claude appears to already be installed, or if
 # the user explicitly opts in — never created speculatively for an app that isn't there.
-Write-Host "`n[2/3] Checking for Claude Code / Claude Desktop..." -ForegroundColor Yellow
+Write-Host "`n[2/2] Checking for Claude Code / Claude Desktop..." -ForegroundColor Yellow
 $claudeSkillsDir = "$HOME\.claude\skills"
 $claudeDetected = (Test-Path "$HOME\.claude") -or
                   (Test-Path "$env:APPDATA\Claude") -or
@@ -168,41 +166,6 @@ if ($doInstallClaude) {
     $installedClaudeSkills = Mirror-SkillsFrom -SourceDir $AgentsSkillsDir -Dest $claudeSkillsDir -Label "claude"
 } else {
     Write-Host "  Skipped — no ~/.claude/skills folder created." -ForegroundColor Gray
-}
-
-# --- Target 3: ~/.gemini/config/skills — Antigravity's global skills directory. Antigravity
-# also reads a project-level <repo>/.agents/skills/ (walking up to the git root), which is out
-# of scope for a machine-wide installer — that's a per-project copy, same as Cursor's
-# .cursor/skills/, documented below rather than automated. Confirmed directly against
-# Antigravity (2026-09) rather than assumed from docs, given how wrong that assumption turned
-# out to be for ChatGPT.
-Write-Host "`n[3/3] Checking for Antigravity IDE..." -ForegroundColor Yellow
-$antigravitySkillsDir = "$HOME\.gemini\config\skills"
-$antigravityDetected = (Test-Path "$HOME\.gemini") -or
-                       ($null -ne (Get-Command antigravity -ErrorAction SilentlyContinue)) -or
-                       ($null -ne (Get-Command gemini -ErrorAction SilentlyContinue))
-
-$doInstallAntigravity = $false
-if ($SkipAntigravity) {
-    Write-Host "  -SkipAntigravity passed; not touching ~/.gemini/" -ForegroundColor Gray
-} elseif ($InstallAntigravity) {
-    $doInstallAntigravity = $true
-} elseif ($antigravityDetected) {
-    Write-Host "  ✅ Antigravity (or the Gemini CLI) detected." -ForegroundColor Green
-    $doInstallAntigravity = $true
-} elseif ([Environment]::UserInteractive -and (-not [Console]::IsInputRedirected)) {
-    $answer = Read-Host "  Antigravity not detected. Install skills there too, for later use? [y/N]"
-    $doInstallAntigravity = ($answer -match '^[Yy]')
-} else {
-    Write-Host "  Antigravity not detected and not running interactively — skipping ~/.gemini/config/skills." -ForegroundColor Gray
-    Write-Host "  (Pass -InstallAntigravity to force it, e.g. in a non-interactive install.)" -ForegroundColor DarkGray
-}
-
-$installedAntigravitySkills = @()
-if ($doInstallAntigravity) {
-    $installedAntigravitySkills = Mirror-SkillsFrom -SourceDir $AgentsSkillsDir -Dest $antigravitySkillsDir -Label "antigravity"
-} else {
-    Write-Host "  Skipped — no ~/.gemini/config/skills folder created." -ForegroundColor Gray
 }
 
 # Link or copy behavioral rules into .agents/rules
@@ -308,9 +271,6 @@ foreach ($s in ($installedSkills | Sort-Object)) {
 if ($doInstallClaude) {
     Write-Host "Also installed to ${claudeSkillsDir} for Claude Code/Desktop ($($installedClaudeSkills.Count))."
 }
-if ($doInstallAntigravity) {
-    Write-Host "Also installed to ${antigravitySkillsDir} for Antigravity ($($installedAntigravitySkills.Count))."
-}
 
 if ($installedRules.Count -gt 0) {
     Write-Host "Active rules ($($installedRules.Count)):"
@@ -333,8 +293,6 @@ if ($installedHooks.Count -gt 0) {
 Write-Host "`nOther agents:" -ForegroundColor Cyan
 Write-Host "  Cursor reads skills per-project from .cursor\skills\, not a global folder. Copy" -ForegroundColor Gray
 Write-Host "  skills\obsidian-rag\* there manually in each project where you want them." -ForegroundColor Gray
-Write-Host "  Antigravity ALSO reads a project-level <repo>\.agents\skills\, walking up to the" -ForegroundColor Gray
-Write-Host "  git root — commit that folder in a project to share skills with a team there too." -ForegroundColor Gray
 Write-Host "  ChatGPT (the chat product) doesn't scan a local folder — its Skills feature is" -ForegroundColor Gray
 Write-Host "  upload-only and limited to Business/Enterprise/Edu accounts. .agents/skills is" -ForegroundColor Gray
 Write-Host "  read by Codex, a different product. Use the pasted instructions block in" -ForegroundColor Gray

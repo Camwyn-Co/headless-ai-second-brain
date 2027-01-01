@@ -2,8 +2,8 @@
 # Headless AI Second Brain - Skills Installer (macOS/Linux)
 #
 # Usage:  ./install.sh [AGENTS_SKILLS_DIR] [RULES_DIR] [BIN_DIR] [SCRIPTS_DIR] [HOOKS_DIR]
-# Env vars: COPY=1 to copy instead of symlink; INSTALL_CLAUDE=1 / SKIP_CLAUDE=1 and
-#           INSTALL_ANTIGRAVITY=1 / SKIP_ANTIGRAVITY=1 to bypass the auto-detect prompts.
+# Env vars: COPY=1 to copy instead of symlink; INSTALL_CLAUDE=1 / SKIP_CLAUDE=1 to bypass
+#           the auto-detect prompt.
 set -e
 
 AGENTS_SKILLS_DIR="${1:-$HOME/.agents/skills}"
@@ -12,7 +12,6 @@ BIN_DIR="${3:-$HOME/.agents/bin}"
 SCRIPTS_DIR="${4:-$HOME/.agents/scripts}"
 HOOKS_DIR="${5:-$HOME/.agents/hooks}"
 CLAUDE_SKILLS_DIR="$HOME/.claude/skills"
-ANTIGRAVITY_SKILLS_DIR="$HOME/.gemini/config/skills"
 
 echo "========================================"
 echo "  Headless AI Second Brain - Skills Installer"
@@ -56,7 +55,7 @@ mirror_dir_is_already_aliased() {
 # --- Target 1: ~/.agents/skills — always installed. Repo's own neutral/base location,
 # read directly by Codex and the emerging cross-tool SKILL.md convention. No detection needed.
 echo ""
-echo "[1/3] Installing to $AGENTS_SKILLS_DIR (Codex + open-standard tools)..."
+echo "[1/2] Installing to $AGENTS_SKILLS_DIR (Codex + open-standard tools)..."
 find "$SCRIPT_DIR/skills" -name "SKILL.md" | while read -r skill_file; do
   skill_folder=$(dirname "$skill_file")
   skill_name=$(basename "$skill_folder")
@@ -71,7 +70,7 @@ done
 # one real copy on disk, and ~/.claude/skills is just a pointer to it (same pattern as an
 # existing personal ~/.agents/skills -> ~/.claude/skills setup).
 echo ""
-echo "[2/3] Checking for Claude Code / Claude Desktop..."
+echo "[2/2] Checking for Claude Code / Claude Desktop..."
 claude_detected=""
 if [ -d "$HOME/.claude" ] || \
    [ -d "$HOME/Library/Application Support/Claude" ] || \
@@ -113,53 +112,6 @@ if [ -n "$install_claude" ]; then
   fi
 else
   echo "  Skipped — no ~/.claude/skills folder created."
-fi
-
-# --- Target 3: ~/.gemini/config/skills — Antigravity's global skills directory. Antigravity
-# also reads a project-level <repo>/.agents/skills/ (walking up to the git root), out of scope
-# for a machine-wide installer — same as Cursor's .cursor/skills/, documented below. Confirmed
-# directly against Antigravity (2026-09) rather than assumed from docs.
-echo ""
-echo "[3/3] Checking for Antigravity IDE..."
-antigravity_detected=""
-if [ -d "$HOME/.gemini" ] || command -v antigravity >/dev/null 2>&1 || command -v gemini >/dev/null 2>&1; then
-  antigravity_detected="1"
-fi
-
-install_antigravity=""
-if [ -n "$SKIP_ANTIGRAVITY" ]; then
-  echo "  SKIP_ANTIGRAVITY set; not touching ~/.gemini/"
-elif [ -n "$INSTALL_ANTIGRAVITY" ]; then
-  install_antigravity="1"
-elif [ -n "$antigravity_detected" ]; then
-  echo "  Antigravity (or the Gemini CLI) detected."
-  install_antigravity="1"
-elif [ -t 0 ]; then
-  read -r -p "  Antigravity not detected. Install skills there too, for later use? [y/N] " answer
-  case "$answer" in
-    [Yy]*) install_antigravity="1" ;;
-  esac
-else
-  echo "  Antigravity not detected and not running interactively — skipping ~/.gemini/config/skills."
-  echo "  (Set INSTALL_ANTIGRAVITY=1 to force it, e.g. in a non-interactive install.)"
-fi
-
-if [ -n "$install_antigravity" ]; then
-  if mirror_dir_is_already_aliased "$ANTIGRAVITY_SKILLS_DIR"; then
-    echo "  $ANTIGRAVITY_SKILLS_DIR is already a symlink -> $(readlink "$ANTIGRAVITY_SKILLS_DIR")"
-    echo "  It's already aliased to something as a whole directory. Nothing to mirror; not touching it."
-  else
-    mkdir -p "$ANTIGRAVITY_SKILLS_DIR"
-    for skill_dir in "$AGENTS_SKILLS_DIR"/*; do
-      [ -d "$skill_dir" ] || continue
-      skill_name=$(basename "$skill_dir")
-      if link_or_copy "$skill_dir" "$ANTIGRAVITY_SKILLS_DIR/$skill_name" "$skill_name"; then
-        echo "  [LINK] (antigravity) $skill_name -> $skill_dir"
-      fi
-    done
-  fi
-else
-  echo "  Skipped — no ~/.gemini/config/skills folder created."
 fi
 
 # Link behavioral rules
@@ -232,8 +184,6 @@ echo ""
 echo "Other agents:"
 echo "  Cursor reads skills per-project from .cursor/skills/, not a global folder. Copy"
 echo "  skills/obsidian-rag/* there manually in each project where you want them."
-echo "  Antigravity ALSO reads a project-level <repo>/.agents/skills/, walking up to the git"
-echo "  root — commit that folder in a project to share skills with a team there too."
 echo "  ChatGPT (the chat product) doesn't scan a local folder — its Skills feature is"
 echo "  upload-only and limited to Business/Enterprise/Edu accounts. .agents/skills is"
 echo "  read by Codex, a different product. Use the pasted instructions block in"
