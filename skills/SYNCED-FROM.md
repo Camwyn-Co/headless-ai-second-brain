@@ -1,12 +1,49 @@
 # Provenance: Synced From `camwyn-agent-skills`
 
-The `skills/obsidian-rag/` suite here, plus `rules/obsidian-live-sync.md`, `hooks/`,
-`scripts/`, `bin/`, and `install.ps1` / `install.sh` at the repo root, are a **verbatim copy**
-of the same files in the `camwyn-agent-skills` repo. They are already fully
-generic — driven entirely by `.agents/obsidian-config.json` placeholders, no company-specific
-content — so nothing was stripped or rewritten on the way in.
+This kit carries a **curated second-brain subset** of the
+[`camwyn-agent-skills`](https://github.com/Camwyn-Co/camwyn-agent-skills) repo (public), refreshed
+in dated batches rather than copied on every change. The copied files are identical to the
+source except the installer banner lines.
 
-- **Source repo:** [`camwyn-agent-skills`](https://github.com/Camwyn/camwyn-agent-skills) (public)
+- **Source repo:** [`Camwyn-Co/camwyn-agent-skills`](https://github.com/Camwyn-Co/camwyn-agent-skills)
+- **Last refresh:** 2027-01-01, from source commit `a5a77dd`.
+
+## What's in the subset
+
+- `skills/obsidian-rag/`: setup, project-init, rag-grounding, auto-sync, decision-sync, index,
+  vault-audit and mirror, plus `obsidian-config.json.example` and `templates/AI-CONTEXT.md.example`.
+- `rules/obsidian-live-sync.md` and `rules/content-mirror-sync.md`.
+- `hooks/`, `bin/`, `scripts/` (audit-vault, obsidian-post-commit, post-commit) and
+  `install.ps1` / `install.sh`.
+
+Kit-only files, not synced: `scripts/setup-windows.ps1`, `scripts/setup-mac.sh`, `connectors/`,
+`vault-template/` and `.github/`.
+
+**Not included on purpose:**
+- `skills/wrap/` — an end-of-day close-out routine, out of scope for a starter kit.
+- The source repo's other `rules/` (commit style, UI gates, site-audit and publishing cadences)
+  — workflow preferences of the source repo's owner, not part of the second-brain workflow.
+- Anything under the source repo's `retired/`.
+
+## 2027-01-01 refresh
+
+- Removed: `obsidian-digest`, `obsidian-status`, `scripts/generate-digest.*`, the `digest`
+  command in `obsidian-sync`, and `connectors/antigravity-ide/`. The installers no longer
+  write to `~/.gemini/config/skills`.
+- The skills now assume one provider, the headless `obsidian-mcp` server: the Local REST API
+  and in-app plugin providers, Canvas/Mermaid/Dataview output, and worktree/org routing are gone,
+  along with their config keys.
+- The skills describe vault operations in plain terms ("read the note, then edit it with the
+  version check") instead of naming one MCP server's tools.
+- The AI Constitution defaults to `AI-CONTEXT.md` at the vault root everywhere;
+  `vault-template/AI CONTEXT.md` was renamed to match.
+- The installers never delete a real file in `~/.agents/rules` or overwrite one in `~/.agents/hooks`;
+  a differing one is skipped and reported.
+- New, all opt-in: SessionStart checks for a Publishing Calendar note and Syncthing sync health,
+  project aliases that point at a full vault path, and queue flushes that keep skipped items.
+
+## Earlier syncs (history)
+
 - **Synced:** 2026-09-11 (source repo HEAD at sync time: `bdb0a4c`, plus uncommitted
   same-session edits to `obsidian-setup`, `obsidian-project-init`, `obsidian-rag-grounding`,
   `obsidian-config.json.example`, and `templates/AI-CONTEXT.md.example` — verify against the
@@ -55,16 +92,13 @@ content — so nothing was stripped or rewritten on the way in.
 There is no CI job or submodule doing this automatically, on purpose — a submodule would
 silently break (empty folder, no error) for anyone who clones this kit without
 `--recurse-submodules` or downloads it as a GitHub zip — the realistic path for this kit's
-non-technical target audience — regardless of the source repo's visibility. A deliberate copy
-avoids that failure mode. See `Decisions.md` in the vault's `camwyn-agent-skills` project for
-the full ADR.
+non-technical target audience. A deliberate copy avoids that failure mode.
 
-Sync runs in whichever direction the change happened:
-1. Confirm the change is still fully generic (no hardcoded paths, domains, or brand facts).
-2. Copy the changed file(s) to the other repo, replacing the existing copy (re-apply any
-   repo-specific text, like this file's banner-line exception, by hand).
-3. Update the "Synced" line above with the new date and source commit.
-
-**Not included on purpose:** `skills/audit-skills/` and `skills/wrap/` from the source repo —
-they're unrelated to the second-brain workflow (IDE-wide skill telemetry and an end-of-day
-close-out routine) and out of scope for this starter kit.
+Refreshes happen as batches, not per change (see ADR-20270101-1400 in the vault's
+`camwyn-agent-skills` decision log, which supersedes the same-session copy rule of
+ADR-20260911-1900):
+1. Decide what belongs in the subset and confirm it is still generic (no hardcoded paths,
+   domains, venture names or server details).
+2. Copy the files over, replacing the existing copies, and re-apply the installer banner lines.
+3. Align this kit's README with what is now included.
+4. Update "Last refresh" above with the date and source commit, and add a dated section.

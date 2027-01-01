@@ -12,7 +12,7 @@ created: 2026-09-08
 
 # Master AI Constitution & Domain Context
 
-> **Instructions for AI Workers:** This document establishes the foundational operating thesis, domain definitions, and editorial/technical guardrails for all AI assistants interacting with this knowledge base. Always align tone, decision logic, and asset generation with this context.
+> **Instructions for AI Workers:** This document establishes the foundational operating thesis, domain definitions, and editorial/technical guardrails for all AI assistants interacting with this knowledge base. Always align tone, decision logic, and asset generation with this context. Read it first, before any other grounding lookup — see `obsidian-rag-grounding`.
 
 ---
 
@@ -54,7 +54,7 @@ When generating copy, dispatches, social posts, or client emails:
 ## 4. Operational Guardrails for AI Workers
 
 1. **Atomic & Attribution-Aware Worklogs:** When recording updates, always append to the relevant project `Worklog.md` with date and author (e.g. `### YYYY-MM-DD — @assistant`).
-2. **Never Overwrite Without Reading First:** Always perform an `obsidian_read_note` before modifying an existing note (use its etag/`if_match` when the provider supports one).
+2. **Never Overwrite Without Reading First:** Always read a note before modifying it, then edit it with the version check so a concurrent change isn't overwritten.
 3. **Structured Frontmatter:** Always preserve and maintain YAML frontmatter (`title`, `type`, `status`, `tags`, `updated_at`).
 4. **File Placement:**
    - Active, finite deliverables go to `Projects/<project-name>/`.

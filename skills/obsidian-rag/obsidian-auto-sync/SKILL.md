@@ -22,19 +22,11 @@ Before executing any sync action, read `.agents/obsidian-config.json`:
    - For commits: verify `auto_sync.on_commit == true`
    - For tasks/TODOs: verify `auto_sync.on_todo == true`
    - For decisions: verify `auto_sync.on_decision == true`
-3. **Resolve Provider & Vault**:
-   - Check `provider` in `.agents/obsidian-config.json` (defaults to `"auto"`).
-   - If `"auto"`: prefer MCP toolset (`obsidian_*`), falling back to Local REST API (`127.0.0.1:27124`).
+3. **Resolve Vault**:
    - Use `default_vault` from `.agents/obsidian-config.json` (e.g. `<VaultName>`).
-4. **Resolve Project Target Path & Worktree Awareness**:
-   - Check if current workspace is a **Git Worktree**:
-     - If `git rev-parse --git-dir` differs from `git-common-dir`:
-       - Target folder: `Projects/<ParentProject>/Worktrees/<branch>/` (or `Projects/<Org>/<ParentProject>/Worktrees/<branch>/`).
-       - Commits log to the branch worktree's `Worklog.md`.
-       - Major architectural decisions link or roll up into parent `Decisions.md`.
-   - Otherwise, resolve standard project path:
-     - If organization nesting is detected/configured: `Projects/<Org>/<ProjectName>/`.
-     - Default: `Projects/<ProjectName>/`.
+4. **Resolve Project Target Path**:
+   - `Projects/<ProjectName>/`, where `<ProjectName>` is the repo folder name unless
+     `project_aliases` maps it elsewhere (an alias containing `/` is a full vault path).
    - Set `<TargetProjectPath>` for all subsequent note operations.
 
 ---
@@ -44,15 +36,14 @@ Before executing any sync action, read `.agents/obsidian-config.json`:
 Whenever writing to `Worklog.md`, `Tasks.md`, or `Decisions.md`:
 
 1. **Check if `<TargetProjectPath>/Overview.md` exists**:
-   - Call `obsidian_read_note` on `<TargetProjectPath>/Overview.md`.
+   - Read `<TargetProjectPath>/Overview.md`.
    - If missing, bootstrap it via `obsidian-project-init` template.
 2. **Ensure Quick Links Section Contains Target Notes**:
    - Under `## Quick Links`, verify links exist:
      - `[[<TargetProjectPath>/Decisions|Decisions Log]]`
      - `[[<TargetProjectPath>/Worklog|Worklog]]`
      - `[[<TargetProjectPath>/Tasks|Tasks & Backlog]]`
-     - *(If in a worktree)*: `[[Projects/<ParentProject>/Overview|Parent Project Overview]]`
-   - If any link is missing, append it under `## Quick Links` via safe `etag` edit.
+   - If any link is missing, append it under `## Quick Links`, editing with the version check.
 
 ---
 
@@ -69,7 +60,7 @@ Triggered when the agent executes a git commit:
 
 2. **The "1 Milestone per Rollup" Algorithm**:
    Every entry in `Worklog.md` represents **strictly one milestone**:
-   - Call `obsidian_read_note` on `Projects/<ProjectName>/Worklog.md`.
+   - Read `Projects/<ProjectName>/Worklog.md`.
    - Inspect the latest `### [YYYY-MM-DD HH:MM]` block.
    - **Start New Milestone Block** if:
      - The incoming commit is a milestone commit (`feat:`, major refactor, completed ticket).
@@ -121,7 +112,7 @@ Triggered when the agent executes a git commit:
      - Move older milestone blocks to the archive note, keeping the frontmatter, title, and the **latest 5–10 active milestone blocks** in `Worklog.md`.
      - In `Worklog.md`, ensure the archive index link exists beneath the header:
        > 📚 **Archived Milestones**: [[<TargetProjectPath>/Worklog-Archive-<YYYY>|<YYYY> Archive]]
-     - Write archive note and update active `Worklog.md` with `if_match` revision guard.
+     - Write the archive note, then update the active `Worklog.md` with the version check.
      - Emit receipt:
        > 📦 **Obsidian Worklog Rotated**: Archived older entries to `<TargetProjectPath>/Worklog-Archive-<YYYY>.md`.
 
@@ -153,6 +144,15 @@ Triggered when a task, ticket, or major TODO is created, updated, or marked comp
    - **Context**: <Brief description of the problem, ticket requirement, or blocker>
    - **Resolution / Next Steps**: <What was completed or what remains to be done>
    ```
+   New entries go newest-first, directly under the frontmatter block (and under the `#
+   <ProjectName> — Tasks & Backlog` heading if scaffolding just ran) — **never** via a raw
+   prepend. Prepend inserts at byte 0 of the file, ahead of the YAML frontmatter itself,
+   corrupting it (confirmed in production: it silently buried frontmatter under a new task
+   block in two live Tasks.md notes on 2026-09-13). Instead: read the note, splice the new
+   entry in immediately after the closing `---` of the frontmatter (and after the H1/intro
+   line on first scaffold), then replace the whole note with the version check from that
+   read. Same rule for any other note where new entries are meant to show newest-first —
+   prepend is only safe on a note that has no frontmatter at all.
 
 ### C. Decision Sync (`Decisions.md`)
 Triggered when an architectural choice, dependency selection, or styling decision is finalized:
@@ -196,20 +196,29 @@ Triggered when an architectural choice, dependency selection, or styling decisio
 
 ---
 
-## 4. Multi-Provider Protocol & Concurrency Protection (Zero Data Loss)
+## 4. Vault Operations & Concurrency Protection (Zero Data Loss)
 
-All vault read/write operations route through the active provider adapter (`headless_mcp` or `local_rest_api`):
+All vault reads and writes go through the headless Obsidian MCP server:
 
-### A. Provider Operations Adapter Table
+### A. Operations
 
-| Operation | Headless MCP Toolset (`headless_mcp`) | Obsidian Local REST API (`local_rest_api`) |
-|---|---|---|
-| **Read Note** | `obsidian_read_note(vault, path)` $\rightarrow$ `{ content, etag }` | `GET /vault/<path>` (with `Accept: text/markdown` or JSON) $\rightarrow$ body + `ETag` header |
-| **Edit / Replace** | `obsidian_edit_note(vault, path, content, operation: "replace", if_match)` | `PUT /vault/<path>` with header `If-Match: <etag>`, body: content |
-| **Append** | `obsidian_edit_note(vault, path, content, operation: "append", if_match)` | `POST /vault/<path>` with header `If-Match: <etag>`, body: content |
-| **Prepend** | `obsidian_edit_note(vault, path, content, operation: "prepend", if_match)` | `PATCH /vault/<path>` with header `Operation: prepend` (or read + prepend + PUT) |
-| **Create Note** | `obsidian_create_note(vault, path, content)` | `PUT /vault/<path>` (new file), body: content |
-| **Search Vault** | `obsidian_search_vault(vault, query, scope)` | `POST /search/simple?query=<query>` |
+| Operation | What it does |
+|---|---|
+| **Read** | Read the note; keep its content and version. |
+| **Replace** | Write the whole note back, with the version check against that read. |
+| **Append** | Add content at the end of the note, with the version check. |
+| **Prepend** | Add content at byte 0 of the note, with the version check (see the warning below). |
+| **Create** | Create a new note at a path. |
+| **Search** | Search the vault by query, optionally within a folder. |
+
+The version check means the edit is refused if the note changed since you read it. Use it on
+every edit of an existing note.
+
+**Prepend is frontmatter-blind** — it inserts at byte 0 of the file, ahead of any YAML block,
+not after it. Only safe on a note with no frontmatter. Any note with frontmatter that needs a
+newest-first insertion (see Task Sync above) must instead read the note, splice the new content
+in right after the closing `---`, and replace the note with the version check. This corrupted
+frontmatter in two live `Tasks.md` notes on 2026-09-13 before this warning was added.
 
 ---
 
@@ -217,28 +226,28 @@ All vault read/write operations route through the active provider adapter (`head
 
 All updates MUST execute through this bounded exponential backoff loop:
 
-0. **Provider Reachability Check**:
-   - Verify that the active provider (MCP toolset or Local REST API) is responsive.
+0. **Reachability Check**:
+   - Verify that the Obsidian MCP server is responsive.
    - If missing, unconfigured, or connection is dropped:
      - Do NOT crash, throw unhandled exceptions, or block developer git operations.
      - Immediately persist the uncommitted payload to `.agents/pending-sync.json` (or `~/.agents/pending-sync.json`).
      - Emit a clear, non-blocking diagnostic receipt:
-       > ⚠️ **Obsidian Auto-Sync**: Configured provider is unreachable or not running.
-       > Queued update to `.agents/pending-sync.json`. Run `/obsidian-setup` or check provider settings to restore sync.
+       > ⚠️ **Obsidian Auto-Sync**: The Obsidian MCP server is unreachable or not running.
+       > Queued update to `.agents/pending-sync.json`. Run `/obsidian-setup` to restore sync.
      - Terminate the sync attempt gracefully.
 
 1. **Attempt 1**:
-   - Call provider read note: retrieve markdown content and current `etag`.
-   - Format the update and dispatch write/edit with `if_match: etag`.
-2. **Attempt 2 (on 412 Precondition Failed)**:
+   - Read the note: keep its content and version.
+   - Format the update and edit the note with the version check.
+2. **Attempt 2 (version check refused)**:
    - Pause briefly (500ms).
-   - Re-read note to get fresh content and new `etag`.
+   - Re-read the note to get fresh content and its new version.
    - Re-apply delta to latest content and retry edit.
-3. **Attempt 3 (on 412 Precondition Failed)**:
+3. **Attempt 3 (version check refused)**:
    - Pause with jitter (1500ms).
    - Re-read note and re-attempt edit.
 4. **Final Failure Handling (Persist to Replay Queue)**:
-   - If Attempt 3 fails with 412 (note is being actively edited in Obsidian desktop):
+   - If Attempt 3 is refused too (the note is being actively edited in Obsidian desktop):
      - Append the uncommitted payload to `.agents/pending-sync.json` (or `~/.agents/pending-sync.json`):
        ```json
        {
@@ -267,9 +276,9 @@ Triggered automatically before any new sync event OR on-demand when the user run
    - If empty or missing, notify: `All Obsidian sync items are up to date. Queue is empty.`
 2. **Drain Items**:
    - For each queued item in chronological order:
-     - Attempt safe `obsidian_read_note` $\rightarrow$ `etag` $\rightarrow$ `obsidian_edit_note`.
+     - Read the note, then edit it with the version check.
      - On success: remove item from queue.
-     - On 412 failure: leave in queue for subsequent flush.
+     - If the version check refuses it: leave it in the queue for a later flush.
 3. **Persist State**:
    - Write remaining items back to `.agents/pending-sync.json` (or remove file if queue is empty).
    - Emit receipt:

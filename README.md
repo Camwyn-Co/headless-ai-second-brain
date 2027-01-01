@@ -16,7 +16,7 @@ Most "Second Brain" setups fail for the same reason home gyms collect dust: **th
 The **Headless AI Second Brain** flips this on its head:
 
 - **The filesystem is the database.** Your notes are 100% plain Markdown files on your hard drive. No SaaS lock-in, no database servers.
-- **You don't need to open Obsidian.** Your AI assistants (**ChatGPT Desktop**, **Claude Desktop**, **Antigravity**, **Cursor**) interact directly with the files via the [Model Context Protocol (MCP)](https://modelcontextprotocol.io) and [`obsidian-mcp`](https://github.com/StevenStavrakis/obsidian-mcp).
+- **You don't need to open Obsidian.** Your AI assistants (**ChatGPT Desktop**, **Claude Desktop**, **Cursor**) interact directly with the files via the [Model Context Protocol (MCP)](https://modelcontextprotocol.io) and [`obsidian-mcp`](https://github.com/StevenStavrakis/obsidian-mcp).
 - **Non-technical friendly.** Collaborators, clients, or partners can talk to their AI in plain English (*"Draft a dispatch based on our brand voice"* or *"What's the status of Project Alpha?"*) and the AI reads and writes the notes headlessly in the background.
 
 ```
@@ -31,7 +31,7 @@ The **Headless AI Second Brain** flips this on its head:
 │                 (No App Needs to Be Open!)                  │
 ├─────────────────────────────────────────────────────────────┤
 │ • 00-INBOX/        — Frictionless capture for humans & AIs  │
-│ • AI CONTEXT.md    — The Brand Constitution & AI Guardrails │
+│ • AI-CONTEXT.md    — The Brand Constitution & AI Guardrails │
 │ • PARA-Index.md    — Authoritative Map of Content (MOC)     │
 │ • Projects/        — Active sprints, tasks & worklogs       │
 │ • Areas/           — Standards, governance & business pillars│
@@ -58,8 +58,8 @@ headless-ai-second-brain/
 ├── install.ps1 / install.sh            # Links/copies skills, rules, hooks & CLI into ~/.agents/
 │
 ├── vault-template/                     # Sanitized PARA vault skeleton
-│   ├── AI CONTEXT.md                   # The "Constitution" template for brand & voice
-│   ├── PARA-Index.md                   # Master MOC index with Dataview DQL blocks
+│   ├── AI-CONTEXT.md                   # The "Constitution" template for brand & voice
+│   ├── PARA-Index.md                   # Master MOC index, plain markdown
 │   ├── 00-INBOX/                       # Zero-friction quick capture
 │   ├── Projects/_template-project/     # Overview.md, Tasks.md, Worklog.md
 │   ├── Areas/                          # Domain and standard directories
@@ -68,19 +68,18 @@ headless-ai-second-brain/
 │
 ├── skills/                             # The agent behavior this kit is actually named for
 │   ├── SYNCED-FROM.md                  # Provenance note — kept as a deliberate copy, not a submodule
-│   └── obsidian-rag/                   # Grounding, auto-sync, vault-audit, project-init, digest, ADRs
+│   └── obsidian-rag/                   # Grounding, auto-sync, vault-audit, project-init, index, mirrors, ADRs
 │
 ├── rules/                              # obsidian-live-sync.md + content-mirror-sync.md (declared repo<->vault mirrors)
 ├── hooks/                              # Claude Code SessionStart / PostToolUse hook adapters
-├── scripts/                            # Sync engines (audit-vault, generate-digest, post-commit)
+├── scripts/                            # Sync engines (audit-vault, post-commit)
 │   ├── setup-windows.ps1               # Automated Windows Node, MCP & skills installer
 │   └── setup-mac.sh                    # Automated macOS/Linux Node, MCP & skills installer
-├── bin/                                # Standalone obsidian-sync CLI (status/flush/audit/digest)
+├── bin/                                # Standalone obsidian-sync CLI (status/flush/audit)
 │
 └── connectors/                         # Plug-and-play AI configs
     ├── chatgpt-desktop/                # Exact visual form instructions & prompts
-    ├── claude-desktop/                 # claude_desktop_config.json snippet
-    └── antigravity-ide/                # Universal agent mcp_config.json snippet
+    └── claude-desktop/                 # claude_desktop_config.json snippet
 ```
 
 > **Without `skills/`, this is just an organized folder.** The vault skeleton and MCP wiring
@@ -111,10 +110,6 @@ detection-based, not one-size-fits-all:
   on your machine (or you say yes to a one-time prompt). It will not create a `~/.claude/`
   folder for an app you don't have — see `install.ps1 -InstallClaude` / `-SkipClaude` to force
   either way non-interactively.
-- **`~/.gemini/config/skills`** — Antigravity's global skills directory, same detection-based
-  treatment as Claude (`-InstallAntigravity` / `-SkipAntigravity`). Antigravity *also* reads a
-  project-level `<repo>/.agents/skills/` walking up to the git root — commit that folder in a
-  given project to share skills with a team there, independent of the global install.
 - **Cursor** reads skills per-project from `.cursor/skills/`, not a global folder — copy
   `skills/obsidian-rag/*` there manually in each project where you want them.
 - **ChatGPT** (the chat product) doesn't scan a local folder — its Skills feature is
@@ -160,7 +155,7 @@ chmod +x ./scripts/setup-mac.sh
 > **Prerequisite:** Connecting custom MCP servers in ChatGPT requires **Plus, Pro, Business,
 > Enterprise, or Edu** — not available on the Free plan. (Separately, ChatGPT's own upload-based
 > Skills feature is Business/Enterprise/Edu-only, but this setup doesn't use it — grounding on
-> `AI CONTEXT.md` comes from the pasted custom-instructions block below, available on any paid
+> `AI-CONTEXT.md` comes from the pasted custom-instructions block below, available on any paid
 > plan.)
 
 1. In ChatGPT Desktop, open **Settings → Developer / Advanced → MCP Servers → Add Server**.
@@ -185,9 +180,9 @@ You and your team can now interact with the vault conversationally:
 
 | What you tell your AI assistant | What the AI does behind the scenes |
 | :--- | :--- |
-| *"What are our approved brand colors and voice rules?"* | Reads `AI CONTEXT.md` and gives you the exact guidelines. |
+| *"What are our approved brand colors and voice rules?"* | Reads `AI-CONTEXT.md` and gives you the exact guidelines. |
 | *"What tasks are currently open under Project Alpha?"* | Scans `Projects/Project Alpha/Tasks.md` and outputs a clean checklist. |
-| *"Draft a dispatch about our new launch and save it."* | References your brand guidelines, crafts the article, and calls `obsidian_create_note`. |
+| *"Draft a dispatch about our new launch and save it."* | References your brand guidelines, crafts the article, and saves it as a new note. |
 | *"Add a note to today's worklog that we finalized the API."* | Appends a timestamped entry with author attribution to `Worklog.md`. |
 
 ---
@@ -196,19 +191,17 @@ You and your team can now interact with the vault conversationally:
 
 | Skill | Trigger / Command | Description |
 |---|---|---|
-| **obsidian-setup** | `/obsidian-setup` | Discovers vaults, validates PARA folders, bootstraps `AI CONTEXT.md`. Run this first. |
+| **obsidian-setup** | `/obsidian-setup` | Discovers vaults, validates PARA folders, bootstraps `AI-CONTEXT.md`. Run this first. |
 | **obsidian-project-init** | `/obsidian-init` | Scans the current repo, creates `Overview.md`/`Decisions.md` in the vault, detects drift on repeat runs. |
-| **obsidian-rag-grounding** | `/obsidian-rag` | Reads `AI CONTEXT.md` plus project/area overrides before creative or architectural work. |
+| **obsidian-rag-grounding** | `/obsidian-rag` | Reads `AI-CONTEXT.md` plus project/area overrides before creative or architectural work. |
 | **obsidian-auto-sync** | Autonomous / `/obsidian-flush` | Logs commits to `Worklog.md`, tasks to `Tasks.md`, decisions to `Decisions.md`. |
 | **obsidian-decision-sync** | `/obsidian-decision` | Formats a choice into a structured ADR with rejected alternatives. |
 | **obsidian-vault-audit** | `/audit-vault` | Health score, broken links, missing companion notes, drifted content mirrors, stale inbox backlog. |
 | **obsidian-mirror** | `/obsidian-mirror` | Establishes or re-syncs a declared repo↔vault content mirror — full, independent, kept-in-sync copies (see `rules/content-mirror-sync.md`), not a canonical-plus-stub pair. |
-| **obsidian-status** | `/obsidian-status` | On-demand, ephemeral status briefing — vault health, mirror drift, inbox backlog with a filing offer, open project tasks. A habit you run, not a scheduled job. |
 | **obsidian-index** | `/obsidian-index` | Builds `PARA-Index.md`, the master map of content. |
-| **obsidian-digest** | `/obsidian-digest` | Weekly/monthly rollup across all active projects. |
 
 Full details for each live in its own `SKILL.md`; see `skills/SYNCED-FROM.md` for how this
-folder relates to its private upstream.
+folder relates to its upstream, `camwyn-agent-skills`.
 
 ---
 

@@ -1,21 +1,4 @@
 {
-  "provider": "auto",
-  "providers": {
-    "headless_mcp": {
-      "type": "mcp_toolset",
-      "description": "Direct filesystem headless MCP server via npx obsidian-mcp"
-    },
-    "local_rest_api": {
-      "type": "https_rest",
-      "base_url": "https://127.0.0.1:27124",
-      "api_key_env": "OBSIDIAN_REST_API_KEY",
-      "insecure_ssl": true
-    },
-    "mcp_connector": {
-      "type": "in_app_mcp",
-      "description": "In-app Obsidian community plugin (obsidian-mcp-plugin) exposing MCP tools"
-    }
-  },
   "layout": "para",
   "para": {
     "projects_dir": "Projects",
@@ -30,29 +13,13 @@
   },
   "default_vault": "main",
   "vault_path": "/absolute/path/to/your/Obsidian/vault",
-  "organization_nesting": "auto",
-  "worktree_support": true,
   "project_aliases": {
     "repo-folder-name": "vault-project-folder-name"
   },
   "adrs_per_context_limit": 5,
   "ai_context": {
     "enabled": true,
-    "path": "AI CONTEXT.md"
-  },
-  "visual_boards": {
-    "enabled": false,
-    "generate_canvas": false,
-    "generate_mermaid": false
-  },
-  "dataview": {
-    "enabled": true,
-    "render_dynamic_queries": true
-  },
-  "digest": {
-    "output_dir": "Areas/Digests",
-    "default_period": "weekly",
-    "include_git_commits": true
+    "path": "AI-CONTEXT.md"
   },
   "auto_sync": {
     "enabled": true,
@@ -69,7 +36,18 @@
   "site_audit": {
     "reports_dir": "Areas/Audits",
     "cadence_days": 7,
-    "sites": []
+    "sites": {}
+  },
+  "daily_inbox": {
+    "path": "00-INBOX/Daily Inbox.md"
+  },
+  "publishing_calendar": {
+    "path": "Areas/Publishing Calendar.md"
+  },
+  "syncthing_health": {
+    "enabled": false,
+    "peer_name": "vault-server",
+    "runbook": "Areas/Vault Sync Runbook.md"
   },
   "global_notes": {
     "tone_and_voice": "Areas/Tone and Voice.md",

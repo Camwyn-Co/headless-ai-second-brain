@@ -87,13 +87,15 @@ try {
 
     $defaultVault = if ($config.default_vault) { $config.default_vault } else { "default" }
     $projectsDir = if ($config.para -and $config.para.projects_dir) { $config.para.projects_dir } else { "Projects" }
+    # An alias containing "/" is a full vault-relative folder (e.g. "Areas/My Venture")
+    $projectFolder = if ($projectName -match "/") { $projectName } else { "$projectsDir/$projectName" }
 
     $newEntry = [PSCustomObject]@{
         id = "commit-$commitHash"
         timestamp = $commitDate
         type = "commit"
         vault = $defaultVault
-        target_path = "$projectsDir/$projectName/Worklog.md"
+        target_path = "$projectFolder/Worklog.md"
         project = $projectName
         commit = [PSCustomObject]@{
             hash = $commitHash
@@ -108,6 +110,14 @@ try {
     [void]$queueItems.Add($newEntry)
     $jsonOutput = ConvertTo-Json -InputObject @($queueItems) -Depth 6
     Set-Content -Path $queuePath -Value $jsonOutput -Encoding UTF8 -Force
+
+    # Warn when the target folder doesn't exist yet: the entry will sit in the queue until it does
+    if ($config.vault_path) {
+        $targetDir = Join-Path ([string]$config.vault_path) ($projectFolder -replace '/', '\')
+        if (-not (Test-Path $targetDir)) {
+            Write-Host "[obsidian-sync] WARNING: vault folder '$projectFolder' does not exist. Don't create it - map this repo to the venture's existing folder: add `"$(Split-Path $repoRoot -Leaf)`": `"<vault folder, e.g. Areas/...>`" to project_aliases in ~/.agents/obsidian-config.json." -ForegroundColor Yellow
+        }
+    }
 
     Write-Host "[obsidian-sync] Queued milestone [$commitHash] to .agents/pending-sync.json" -ForegroundColor Cyan
 } catch {

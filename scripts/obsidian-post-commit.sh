@@ -53,13 +53,18 @@ if command -v jq >/dev/null 2>&1; then
 
     VAULT="$(jq -r '.default_vault // "default"' "$CONFIG_FILE" 2>/dev/null)"
     PROJECTS_DIR="$(jq -r '.para.projects_dir // .projects_dir // "Projects"' "$CONFIG_FILE" 2>/dev/null)"
+    # An alias containing "/" is a full vault-relative folder (e.g. "Areas/My Venture")
+    case "$PROJECT_NAME" in
+        */*) PROJECT_FOLDER="$PROJECT_NAME" ;;
+        *)   PROJECT_FOLDER="$PROJECTS_DIR/$PROJECT_NAME" ;;
+    esac
 
     NEW_ENTRY=$(jq -n \
         --arg id "commit-$COMMIT_HASH" \
         --arg ts "$COMMIT_DATE" \
         --arg type "commit" \
         --arg vault "$VAULT" \
-        --arg target "$PROJECTS_DIR/$PROJECT_NAME/Worklog.md" \
+        --arg target "$PROJECT_FOLDER/Worklog.md" \
         --arg proj "$PROJECT_NAME" \
         --arg hash "$COMMIT_HASH" \
         --arg sub "$COMMIT_SUBJECT" \
@@ -83,6 +88,12 @@ if command -v jq >/dev/null 2>&1; then
 
     jq ". += [$NEW_ENTRY]" "$QUEUE_FILE" > "${QUEUE_FILE}.tmp" && mv "${QUEUE_FILE}.tmp" "$QUEUE_FILE"
     echo "[obsidian-sync] Queued milestone [$COMMIT_HASH] to .agents/pending-sync.json"
+
+    # Warn when the target folder doesn't exist yet: the entry will sit in the queue until it does
+    VAULT_PATH="$(jq -r '.vault_path // empty' "$CONFIG_FILE" 2>/dev/null | tr '\\' '/')"
+    if [ -n "$VAULT_PATH" ] && [ ! -d "$VAULT_PATH/$PROJECT_FOLDER" ]; then
+        echo "[obsidian-sync] WARNING: vault folder '$PROJECT_FOLDER' does not exist. Don't create it - map this repo to the venture's existing folder: add \"$(basename "$REPO_ROOT")\": \"<vault folder, e.g. Areas/...>\" to project_aliases in ~/.agents/obsidian-config.json." >&2
+    fi
 fi
 
 exit 0

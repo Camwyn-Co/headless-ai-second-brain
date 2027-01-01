@@ -25,7 +25,7 @@ Run this skill:
 ## 2. Step 0: Read the AI Constitution First
 
 Before any cascading lookup, read the vault's constitution note once per session (cache it —
-don't re-fetch on every subsequent grounding call this session unless the etag changes):
+don't re-fetch on every subsequent grounding call this session unless the note's version changes):
 
 - Path: `ai_context.path` in `.agents/obsidian-config.json` (default `AI-CONTEXT.md` at vault root).
 - If `ai_context.enabled` is `false` or the note doesn't exist, skip silently — don't block or

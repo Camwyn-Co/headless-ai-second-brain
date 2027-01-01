@@ -49,7 +49,7 @@ if (-not (Test-Path $installScript)) {
     Write-Host "     out of it first." -ForegroundColor Red
     exit 1
 }
-Write-Host "  (If Claude Code/Desktop or Antigravity aren't detected, this may ask a" -ForegroundColor DarkGray
+Write-Host "  (If Claude Code/Desktop isn't detected, this may ask a" -ForegroundColor DarkGray
 Write-Host "   yes/no question before continuing.)" -ForegroundColor DarkGray
 & $installScript
 
@@ -58,6 +58,5 @@ Write-Host "`n[4/4] Next Steps for Your AI Desktop App:" -ForegroundColor Yellow
 Write-Host "  Full setup steps for each app, including plan requirements, live in:" -ForegroundColor Cyan
 Write-Host "    - ChatGPT Desktop:  connectors\chatgpt-desktop\form-instructions.md" -ForegroundColor Gray
 Write-Host "    - Claude Desktop:   connectors\claude-desktop\claude_desktop_config.json" -ForegroundColor Gray
-Write-Host "    - Antigravity:      connectors\antigravity-ide\mcp_config.json (already linked above if detected)" -ForegroundColor Gray
 Write-Host "    - Cursor:           README.md, 'Step 2' section (per-project, manual copy)" -ForegroundColor Gray
 Write-Host "`n✨ Setup Complete! Happy building." -ForegroundColor Cyan

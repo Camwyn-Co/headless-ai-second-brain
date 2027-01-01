@@ -31,7 +31,7 @@ body:
         - ChatGPT Desktop (macOS)
         - Claude Desktop (Windows)
         - Claude Desktop (macOS)
-        - Antigravity IDE / Cursor / IDE Agent
+        - Cursor / IDE Agent
         - Other (please specify in description)
     validations:
       required: true

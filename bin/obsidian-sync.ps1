@@ -1,11 +1,10 @@
 <#
 .SYNOPSIS
-    Unified CLI companion for Obsidian knowledge base synchronization, audits, digests, and queues.
+    Unified CLI companion for Obsidian knowledge base synchronization, audits, and queues.
 .DESCRIPTION
     Commands:
-      status    Check vault connectivity, active provider, replay queue, and health.
+      status    Check vault connectivity, replay queue, and health.
       audit     Run multi-vector vault health & link integrity audit.
-      digest    Generate weekly or monthly executive rollup briefing.
       flush     Drain pending milestone queue (.agents/pending-sync.json) into Worklog.md.
       help      Show command help and usage examples.
 #>
@@ -35,12 +34,10 @@ $queuePath = Join-Path $queueRoot ".agents\pending-sync.json"
 # Resolve vault path: $env:OBSIDIAN_VAULT_PATH, then config `vault_path`.
 $vaultPath = $env:OBSIDIAN_VAULT_PATH
 $defaultVault = $null
-$provider = "auto"
 
 if (Test-Path $configPath) {
     try {
         $cfg = Get-Content $configPath -Raw | ConvertFrom-Json
-        $provider = if ($cfg.provider) { $cfg.provider } else { "auto" }
         $defaultVault = $cfg.default_vault
         if (-not $vaultPath -and $cfg.vault_path) { $vaultPath = [string]$cfg.vault_path }
     } catch {}
@@ -59,16 +56,13 @@ function Show-Help {
     Write-Host "Usage:" -ForegroundColor White
     Write-Host "  obsidian-sync <command> [options]`n" -ForegroundColor Gray
     Write-Host "Commands:" -ForegroundColor White
-    Write-Host "  status    Show vault connectivity, active provider, queue, and stats" -ForegroundColor Yellow
+    Write-Host "  status    Show vault connectivity, queue, and stats" -ForegroundColor Yellow
     Write-Host "  audit     Audit link integrity, companions, orphans, and schemas" -ForegroundColor Yellow
-    Write-Host "  digest    Compile weekly or monthly executive rollup briefing" -ForegroundColor Yellow
     Write-Host "  flush     Replay and drain pending milestones into vault Worklog" -ForegroundColor Yellow
     Write-Host "  help      Show this help message`n" -ForegroundColor Yellow
     Write-Host "Examples:" -ForegroundColor White
     Write-Host "  obsidian-sync status" -ForegroundColor Gray
     Write-Host "  obsidian-sync audit -ScaffoldMissing" -ForegroundColor Gray
-    Write-Host "  obsidian-sync digest -Period Weekly" -ForegroundColor Gray
-    Write-Host "  obsidian-sync digest -Period Monthly" -ForegroundColor Gray
     Write-Host "  obsidian-sync flush`n" -ForegroundColor Gray
 }
 
@@ -79,7 +73,6 @@ switch ($Command.ToLower()) {
         Write-Host "  Config Path    : $configPath" -ForegroundColor Gray
         Write-Host "  Config Status  : $(if (Test-Path $configPath) { 'Active' } else { 'Missing (run install.ps1)' })" -ForegroundColor $(if (Test-Path $configPath) { 'Green' } else { 'Red' })
         Write-Host "  Active Vault   : $(if ($vaultPath) { $vaultPath } else { 'Not Found' })" -ForegroundColor $(if ($vaultPath) { 'Green' } else { 'Red' })
-        Write-Host "  Provider Mode  : $provider" -ForegroundColor Gray
         
         # Check Pending Queue
         $queueFile = $queuePath
@@ -115,15 +108,6 @@ switch ($Command.ToLower()) {
         & powershell -NoProfile -ExecutionPolicy Bypass -File $auditScript @RemainingArgs
     }
 
-    "digest" {
-        $digestScript = Join-Path $rootDir "scripts\generate-digest.ps1"
-        if (-not (Test-Path $digestScript)) {
-            Write-Error "Digest script not found at $digestScript."
-            exit 1
-        }
-        & powershell -NoProfile -ExecutionPolicy Bypass -File $digestScript @RemainingArgs
-    }
-
     "flush" {
         Show-Banner
         $queueFile = $queuePath
@@ -145,6 +129,7 @@ switch ($Command.ToLower()) {
 
         # Drain items into target worklogs
         $flushed = 0
+        $remaining = [System.Collections.ArrayList]::new()
         foreach ($item in $queueItems) {
             $targetPath = if ($item.target_path) { $item.target_path } else { "Projects/$($item.project)/Worklog.md" }
             $fullTarget = Join-Path $vaultPath $targetPath
@@ -171,12 +156,18 @@ switch ($Command.ToLower()) {
                 $flushed++
             } else {
                 Write-Host "  [SKIPPED] Target worklog not found: $fullTarget" -ForegroundColor Red
+                [void]$remaining.Add($item)
             }
         }
 
-        # Clear queue
-        "[]" | Out-File -FilePath $queueFile -Encoding utf8
-        Write-Host "Flushed $flushed milestone(s). Pending queue cleared.`n" -ForegroundColor Cyan
+        # Keep skipped items queued; dropping them silently loses the milestone
+        if ($remaining.Count -eq 0) {
+            "[]" | Out-File -FilePath $queueFile -Encoding utf8
+            Write-Host "Flushed $flushed milestone(s). Pending queue cleared.`n" -ForegroundColor Cyan
+        } else {
+            ConvertTo-Json -InputObject @($remaining) -Depth 6 | Out-File -FilePath $queueFile -Encoding utf8
+            Write-Host "Flushed $flushed milestone(s). $($remaining.Count) left in the queue because their Worklog is missing.`n" -ForegroundColor Yellow
+        }
     }
 
     default {

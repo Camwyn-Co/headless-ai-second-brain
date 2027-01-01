@@ -2,8 +2,8 @@
 # Headless AI Second Brain - Skills Installer (macOS/Linux)
 #
 # Usage:  ./install.sh [AGENTS_SKILLS_DIR] [RULES_DIR] [BIN_DIR] [SCRIPTS_DIR] [HOOKS_DIR]
-# Env vars: COPY=1 to copy instead of symlink; INSTALL_CLAUDE=1 / SKIP_CLAUDE=1 and
-#           INSTALL_ANTIGRAVITY=1 / SKIP_ANTIGRAVITY=1 to bypass the auto-detect prompts.
+# Env vars: COPY=1 to copy instead of symlink; INSTALL_CLAUDE=1 / SKIP_CLAUDE=1 to bypass
+#           the auto-detect prompt.
 set -e
 
 AGENTS_SKILLS_DIR="${1:-$HOME/.agents/skills}"
@@ -12,7 +12,6 @@ BIN_DIR="${3:-$HOME/.agents/bin}"
 SCRIPTS_DIR="${4:-$HOME/.agents/scripts}"
 HOOKS_DIR="${5:-$HOME/.agents/hooks}"
 CLAUDE_SKILLS_DIR="$HOME/.claude/skills"
-ANTIGRAVITY_SKILLS_DIR="$HOME/.gemini/config/skills"
 
 echo "========================================"
 echo "  Headless AI Second Brain - Skills Installer"
@@ -56,7 +55,7 @@ mirror_dir_is_already_aliased() {
 # --- Target 1: ~/.agents/skills — always installed. Repo's own neutral/base location,
 # read directly by Codex and the emerging cross-tool SKILL.md convention. No detection needed.
 echo ""
-echo "[1/3] Installing to $AGENTS_SKILLS_DIR (Codex + open-standard tools)..."
+echo "[1/2] Installing to $AGENTS_SKILLS_DIR (Codex + open-standard tools)..."
 find "$SCRIPT_DIR/skills" -name "SKILL.md" | while read -r skill_file; do
   skill_folder=$(dirname "$skill_file")
   skill_name=$(basename "$skill_folder")
@@ -71,7 +70,7 @@ done
 # one real copy on disk, and ~/.claude/skills is just a pointer to it (same pattern as an
 # existing personal ~/.agents/skills -> ~/.claude/skills setup).
 echo ""
-echo "[2/3] Checking for Claude Code / Claude Desktop..."
+echo "[2/2] Checking for Claude Code / Claude Desktop..."
 claude_detected=""
 if [ -d "$HOME/.claude" ] || \
    [ -d "$HOME/Library/Application Support/Claude" ] || \
@@ -115,61 +114,47 @@ else
   echo "  Skipped — no ~/.claude/skills folder created."
 fi
 
-# --- Target 3: ~/.gemini/config/skills — Antigravity's global skills directory. Antigravity
-# also reads a project-level <repo>/.agents/skills/ (walking up to the git root), out of scope
-# for a machine-wide installer — same as Cursor's .cursor/skills/, documented below. Confirmed
-# directly against Antigravity (2026-09) rather than assumed from docs.
-echo ""
-echo "[3/3] Checking for Antigravity IDE..."
-antigravity_detected=""
-if [ -d "$HOME/.gemini" ] || command -v antigravity >/dev/null 2>&1 || command -v gemini >/dev/null 2>&1; then
-  antigravity_detected="1"
-fi
-
-install_antigravity=""
-if [ -n "$SKIP_ANTIGRAVITY" ]; then
-  echo "  SKIP_ANTIGRAVITY set; not touching ~/.gemini/"
-elif [ -n "$INSTALL_ANTIGRAVITY" ]; then
-  install_antigravity="1"
-elif [ -n "$antigravity_detected" ]; then
-  echo "  Antigravity (or the Gemini CLI) detected."
-  install_antigravity="1"
-elif [ -t 0 ]; then
-  read -r -p "  Antigravity not detected. Install skills there too, for later use? [y/N] " answer
-  case "$answer" in
-    [Yy]*) install_antigravity="1" ;;
-  esac
-else
-  echo "  Antigravity not detected and not running interactively — skipping ~/.gemini/config/skills."
-  echo "  (Set INSTALL_ANTIGRAVITY=1 to force it, e.g. in a non-interactive install.)"
-fi
-
-if [ -n "$install_antigravity" ]; then
-  if mirror_dir_is_already_aliased "$ANTIGRAVITY_SKILLS_DIR"; then
-    echo "  $ANTIGRAVITY_SKILLS_DIR is already a symlink -> $(readlink "$ANTIGRAVITY_SKILLS_DIR")"
-    echo "  It's already aliased to something as a whole directory. Nothing to mirror; not touching it."
-  else
-    mkdir -p "$ANTIGRAVITY_SKILLS_DIR"
-    for skill_dir in "$AGENTS_SKILLS_DIR"/*; do
-      [ -d "$skill_dir" ] || continue
-      skill_name=$(basename "$skill_dir")
-      if link_or_copy "$skill_dir" "$ANTIGRAVITY_SKILLS_DIR/$skill_name" "$skill_name"; then
-        echo "  [LINK] (antigravity) $skill_name -> $skill_dir"
-      fi
-    done
+# Link behavioral rules. Same provenance rule as the skills: a real file in $RULES_DIR is never
+# deleted or overwritten. Only a symlink that already points at this repo's copy is replaced. A
+# real file that differs from the repo is skipped and listed at the end (it may hold local edits).
+SKIPPED_RULES=""
+SKIPPED_HOOKS=""
+install_rule() {
+  local src="$1" dest="$2" name="$3"
+  if [ -L "$dest" ]; then
+    local target
+    target="$(readlink "$dest")"
+    case "$target" in /*) ;; *) target="$(dirname "$dest")/$target" ;; esac
+    if [ -e "$target" ] && [ "$(cd "$(dirname "$target")" && pwd -P)/$(basename "$target")" = "$(cd "$(dirname "$src")" && pwd -P)/$(basename "$src")" ]; then
+      rm "$dest"   # the link only, never a real file
+    else
+      echo "  [SKIP] Rule:  $name is a link to $(readlink "$dest"), not this repo. Left alone."
+      SKIPPED_RULES="$SKIPPED_RULES $name"
+      return 1
+    fi
+  elif [ -e "$dest" ]; then
+    if cmp -s "$src" "$dest"; then
+      echo "  [SAME] Rule:  $name is a real file identical to the repo copy. Left alone."
+    else
+      echo "  [SKIP] Rule:  $name is a real file that differs from the repo copy. Left alone."
+      SKIPPED_RULES="$SKIPPED_RULES $name"
+    fi
+    return 1
   fi
-else
-  echo "  Skipped — no ~/.gemini/config/skills folder created."
-fi
+  if [ -n "$COPY" ]; then
+    cp "$src" "$dest"
+    echo "  [COPY] Rule:  $name"
+  else
+    ln -s "$src" "$dest"
+    echo "  [LINK] Rule:  $name"
+  fi
+}
 
-# Link behavioral rules
 if [ -d "$SCRIPT_DIR/rules" ]; then
   for rule in "$SCRIPT_DIR/rules"/*.md; do
     [ -f "$rule" ] || continue
     rule_name=$(basename "$rule")
-    if link_or_copy "$rule" "$RULES_DIR/$rule_name" "$rule_name"; then
-      echo "  [LINK] Rule:  $rule_name"
-    fi
+    install_rule "$rule" "$RULES_DIR/$rule_name" "$rule_name" || true
   done
 fi
 
@@ -207,8 +192,29 @@ if [ -n "$install_claude" ] && [ -d "$SCRIPT_DIR/hooks" ]; then
   mkdir -p "$HOOKS_DIR"
   for hk in "$SCRIPT_DIR/hooks"/*; do
     [ -f "$hk" ] || continue
-    cp "$hk" "$HOOKS_DIR/$(basename "$hk")"
-    echo "  [HOOK]  $(basename "$hk") -> $HOOKS_DIR/$(basename "$hk")"
+    hk_name="$(basename "$hk")"
+    hk_dest="$HOOKS_DIR/$hk_name"
+    # Same guard as rules: a real hook file that differs from the repo is never overwritten.
+    # Hand edits to the live hook are how ~/.agents drifted from this repo in 2026.
+    if [ -L "$hk_dest" ]; then
+      if [ "$(cd "$(dirname "$hk_dest")" && cd "$(dirname "$(readlink "$hk_dest")")" 2>/dev/null && pwd -P)/$(basename "$(readlink "$hk_dest")")" = "$(cd "$(dirname "$hk")" && pwd -P)/$hk_name" ]; then
+        echo "  [OK]    Hook: $hk_name (already linked to the repo)"
+      else
+        echo "  [SKIP]  Hook: $hk_name is a link to something other than this repo. Left alone."
+        SKIPPED_HOOKS="$SKIPPED_HOOKS $hk_name"
+      fi
+      continue
+    elif [ -e "$hk_dest" ]; then
+      if cmp -s "$hk" "$hk_dest"; then
+        echo "  [SAME]  Hook: $hk_name already matches the repo copy."
+      else
+        echo "  [SKIP]  Hook: $hk_name is a real file that differs from the repo copy. Left alone."
+        SKIPPED_HOOKS="$SKIPPED_HOOKS $hk_name"
+      fi
+      continue
+    fi
+    cp "$hk" "$hk_dest"
+    echo "  [HOOK]  $hk_name -> $hk_dest"
   done
   echo "  NOTE: add cc-session-start.ps1 (SessionStart) and cc-post-bash.ps1 (PostToolUse:Bash)"
   echo "        to ~/.claude/settings.json as \"type\":\"command\" hooks to activate them."
@@ -223,6 +229,18 @@ fi
 
 echo ""
 echo "Done."
+if [ -n "$SKIPPED_RULES" ]; then
+  echo "Rules NOT installed (a real file or foreign link is already there):"
+  for r in $SKIPPED_RULES; do
+    echo "  - $r  (compare $RULES_DIR/$r with rules/$r, then remove it yourself to take the repo copy)"
+  done
+fi
+if [ -n "$SKIPPED_HOOKS" ]; then
+  echo "Hooks NOT updated (the live file differs from the repo):"
+  for h in $SKIPPED_HOOKS; do
+    echo "  - $h  (compare $HOOKS_DIR/$h with hooks/$h, then remove it yourself to take the repo copy)"
+  done
+fi
 if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
   echo "NOTE: To run 'obsidian-sync' directly, add $BIN_DIR to your PATH:"
   echo "  export PATH=\"\$PATH:$BIN_DIR\""
@@ -232,8 +250,6 @@ echo ""
 echo "Other agents:"
 echo "  Cursor reads skills per-project from .cursor/skills/, not a global folder. Copy"
 echo "  skills/obsidian-rag/* there manually in each project where you want them."
-echo "  Antigravity ALSO reads a project-level <repo>/.agents/skills/, walking up to the git"
-echo "  root — commit that folder in a project to share skills with a team there too."
 echo "  ChatGPT (the chat product) doesn't scan a local folder — its Skills feature is"
 echo "  upload-only and limited to Business/Enterprise/Edu accounts. .agents/skills is"
 echo "  read by Codex, a different product. Use the pasted instructions block in"

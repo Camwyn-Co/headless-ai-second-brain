@@ -47,11 +47,8 @@ To safely write to Obsidian without race conditions or overwriting desktop chang
    - Fallback 1: `Projects/<ProjectName>.md` (under `## Decision Log`)
    - Fallback 2: `Projects/<ProjectName>/Overview.md` (under `## Decision Log`)
 
-2. **Read Note & Capture Etag**:
-   - Call `obsidian_read_note`:
-     - `vault`: `"<VaultName>"`
-     - `path`: target note path
-   - Extract `etag` and current content.
+2. **Read the Note**:
+   - Read the target note in `<VaultName>`; keep its current content and version.
 
 3. **Automated Superseded ADR Detection**:
    - Scan existing ADR entries in the note for overlapping topics, superseded technologies, or conflicting choices (e.g. replacing Tailwind with Vanilla CSS, or switching database drivers).
@@ -64,21 +61,17 @@ To safely write to Obsidian without race conditions or overwriting desktop chang
          `- **Status**: Superseded by [[#ADR-[NewID]: <New Title>|ADR-[NewID]]]`
        - Add `- **Supersedes**: [[#ADR-[PriorID]: <Prior Title>|ADR-[PriorID]]]` to the new ADR block.
 
-4. **Format & Write Note via Safe Etag**:
+4. **Format & Write the Note with the Version Check**:
    - Append the new ADR block (and update the prior ADR status if superseded) in the content buffer.
-   - Call `obsidian_edit_note`:
-     - `vault`: `"<VaultName>"`
-     - `path`: target note path
-     - `operation`: `"replace"`
-     - `content`: updated note content
-     - `if_match`: captured etag
+   - Replace the note with the updated content, with the version check against the read in step 2
+     (the edit is refused if the note changed since).
 
 5. **Handle Conflicts & Reachability (Bounded Backoff & Queue Fallback)**:
    - If the `obsidian` MCP toolset is missing or unreachable:
      - Append the uncommitted ADR payload to `.agents/pending-sync.json`.
      - Emit: `⚠️ Obsidian Decision Sync: Obsidian MCP server unreachable. Queued ADR to pending-sync.json.`
-   - If `obsidian_edit_note` returns `412 Precondition Failed`:
-     - Attempt 2: Pause 500ms, re-read note via `obsidian_read_note`, get fresh content & etag, re-apply ADR, retry.
+   - If the version check refuses the edit:
+     - Attempt 2: Pause 500ms, re-read the note for fresh content and version, re-apply the ADR, retry.
      - Attempt 3: Pause 1500ms, re-read note and retry.
      - If Attempt 3 fails: append ADR payload to `.agents/pending-sync.json` and inform user (will auto-flush on next sync or via `/obsidian-flush`).
 

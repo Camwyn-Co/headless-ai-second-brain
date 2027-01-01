@@ -12,9 +12,7 @@ param (
     # Force Claude Code/Desktop install on or off without the interactive prompt.
     # Leave unset to auto-detect, and ask only when detection is inconclusive.
     [switch]$InstallClaude,
-    [switch]$SkipClaude,
-    [switch]$InstallAntigravity,
-    [switch]$SkipAntigravity
+    [switch]$SkipClaude
 )
 
 Write-Host "========================================" -ForegroundColor Cyan
@@ -132,13 +130,13 @@ function Mirror-SkillsFrom {
 # --- Target 1: ~/.agents/skills — always installed. This is the repo's own base/neutral
 # location, not a specific vendor's app folder, and it's what Codex (OpenAI) and the emerging
 # cross-tool SKILL.md convention read directly. No detection needed here.
-Write-Host "`n[1/3] Installing to $AgentsSkillsDir (Codex + open-standard tools)..." -ForegroundColor Yellow
+Write-Host "`n[1/2] Installing to $AgentsSkillsDir (Codex + open-standard tools)..." -ForegroundColor Yellow
 $installedSkills = Install-SkillsTo -Dest $AgentsSkillsDir -Label "agents"
 
 # --- Target 2: ~/.claude/skills — Claude Code's own directory (Claude Code does not read
 # ~/.agents/skills natively). Only written if Claude appears to already be installed, or if
 # the user explicitly opts in — never created speculatively for an app that isn't there.
-Write-Host "`n[2/3] Checking for Claude Code / Claude Desktop..." -ForegroundColor Yellow
+Write-Host "`n[2/2] Checking for Claude Code / Claude Desktop..." -ForegroundColor Yellow
 $claudeSkillsDir = "$HOME\.claude\skills"
 $claudeDetected = (Test-Path "$HOME\.claude") -or
                   (Test-Path "$env:APPDATA\Claude") -or
@@ -170,43 +168,22 @@ if ($doInstallClaude) {
     Write-Host "  Skipped — no ~/.claude/skills folder created." -ForegroundColor Gray
 }
 
-# --- Target 3: ~/.gemini/config/skills — Antigravity's global skills directory. Antigravity
-# also reads a project-level <repo>/.agents/skills/ (walking up to the git root), which is out
-# of scope for a machine-wide installer — that's a per-project copy, same as Cursor's
-# .cursor/skills/, documented below rather than automated. Confirmed directly against
-# Antigravity (2026-09) rather than assumed from docs, given how wrong that assumption turned
-# out to be for ChatGPT.
-Write-Host "`n[3/3] Checking for Antigravity IDE..." -ForegroundColor Yellow
-$antigravitySkillsDir = "$HOME\.gemini\config\skills"
-$antigravityDetected = (Test-Path "$HOME\.gemini") -or
-                       ($null -ne (Get-Command antigravity -ErrorAction SilentlyContinue)) -or
-                       ($null -ne (Get-Command gemini -ErrorAction SilentlyContinue))
-
-$doInstallAntigravity = $false
-if ($SkipAntigravity) {
-    Write-Host "  -SkipAntigravity passed; not touching ~/.gemini/" -ForegroundColor Gray
-} elseif ($InstallAntigravity) {
-    $doInstallAntigravity = $true
-} elseif ($antigravityDetected) {
-    Write-Host "  ✅ Antigravity (or the Gemini CLI) detected." -ForegroundColor Green
-    $doInstallAntigravity = $true
-} elseif ([Environment]::UserInteractive -and (-not [Console]::IsInputRedirected)) {
-    $answer = Read-Host "  Antigravity not detected. Install skills there too, for later use? [y/N]"
-    $doInstallAntigravity = ($answer -match '^[Yy]')
-} else {
-    Write-Host "  Antigravity not detected and not running interactively — skipping ~/.gemini/config/skills." -ForegroundColor Gray
-    Write-Host "  (Pass -InstallAntigravity to force it, e.g. in a non-interactive install.)" -ForegroundColor DarkGray
+# Link or copy behavioral rules into .agents/rules.
+# Same provenance rule the skills follow (see Remove-OwnedLinkOnly): a real file in $RulesDir
+# is never deleted or overwritten. Only a symlink that already points at this repo's copy is
+# replaced. A hard link to the repo file is already current, so it's left as is. A real file
+# that differs from the repo is skipped and listed at the end, since it may hold local edits.
+function Test-HardLinkedTo {
+    # True if $Path and $Target are the same file on disk (NTFS hard link).
+    param([string]$Path, [string]$Target)
+    $names = & fsutil hardlink list $Path 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $names) { return $false }
+    $targetNoDrive = (Resolve-Path -LiteralPath $Target).Path -replace '^[A-Za-z]:', ''
+    return [bool](@($names) | Where-Object { $_ -ieq $targetNoDrive })
 }
 
-$installedAntigravitySkills = @()
-if ($doInstallAntigravity) {
-    $installedAntigravitySkills = Mirror-SkillsFrom -SourceDir $AgentsSkillsDir -Dest $antigravitySkillsDir -Label "antigravity"
-} else {
-    Write-Host "  Skipped — no ~/.gemini/config/skills folder created." -ForegroundColor Gray
-}
-
-# Link or copy behavioral rules into .agents/rules
 $installedRules = @()
+$skippedRules = @()
 if (Test-Path "$PSScriptRoot\rules") {
     if (-not (Test-Path $RulesDir)) {
         New-Item -ItemType Directory -Path $RulesDir -Force | Out-Null
@@ -214,18 +191,43 @@ if (Test-Path "$PSScriptRoot\rules") {
     $ruleFiles = Get-ChildItem -Path "$PSScriptRoot\rules" -Filter "*.md"
     foreach ($rule in $ruleFiles) {
         $dest = Join-Path $RulesDir $rule.Name
-        if (Test-Path $dest) {
-            Remove-Item -Path $dest -Force
+        $existing = Get-LinkInfo -Path $dest
+
+        if ($existing) {
+            if ($existing.LinkType -eq 'SymbolicLink') {
+                $linkTarget = [string]($existing.Target | Select-Object -First 1)
+                $resolved = if ([System.IO.Path]::IsPathRooted($linkTarget)) { $linkTarget } else { Join-Path $RulesDir $linkTarget }
+                if ((Test-Path -LiteralPath $resolved) -and ((Resolve-Path -LiteralPath $resolved).Path -ieq $rule.FullName)) {
+                    Remove-Item -LiteralPath $dest -Force   # removes the link only, never a real file
+                } else {
+                    Write-Host "  [SKIP]   Rule: $($rule.Name) is a link to $linkTarget, not this repo. Left alone." -ForegroundColor Yellow
+                    $skippedRules += $rule.Name
+                    continue
+                }
+            } elseif (Test-HardLinkedTo -Path $dest -Target $rule.FullName) {
+                Write-Host "  [OK]     Rule: $($rule.Name) (already hard-linked to the repo)" -ForegroundColor Gray
+                $installedRules += $rule.Name
+                continue
+            } elseif ((Get-FileHash -LiteralPath $dest).Hash -eq (Get-FileHash -LiteralPath $rule.FullName).Hash) {
+                Write-Host "  [SAME]   Rule: $($rule.Name) is a real file identical to the repo copy. Left alone." -ForegroundColor Gray
+                $installedRules += $rule.Name
+                continue
+            } else {
+                Write-Host "  [SKIP]   Rule: $($rule.Name) is a real file that differs from the repo copy. Left alone." -ForegroundColor Yellow
+                $skippedRules += $rule.Name
+                continue
+            }
         }
+
         if ($Copy) {
-            Copy-Item -Path $rule.FullName -Destination $dest -Force
+            Copy-Item -Path $rule.FullName -Destination $dest
             Write-Host "  [COPY]   Rule: $($rule.Name)" -ForegroundColor Green
         } else {
             try {
                 New-Item -ItemType HardLink -Path $dest -Target $rule.FullName -ErrorAction Stop | Out-Null
                 Write-Host "  [LINK]   Rule: $($rule.Name)" -ForegroundColor Green
             } catch {
-                Copy-Item -Path $rule.FullName -Destination $dest -Force
+                Copy-Item -Path $rule.FullName -Destination $dest
                 Write-Host "  [COPY]   Rule: $($rule.Name)" -ForegroundColor Yellow
             }
         }
@@ -272,13 +274,40 @@ if (Test-Path "$PSScriptRoot\scripts") {
 # Install Claude Code hook adapters into HooksDir — only alongside an actual Claude install,
 # same reasoning as the skills target above (these hooks are meaningless without Claude Code).
 $installedHooks = @()
+$skippedHooks = @()
 if ($doInstallClaude -and (Test-Path "$PSScriptRoot\hooks")) {
     if (-not (Test-Path $HooksDir)) {
         New-Item -ItemType Directory -Path $HooksDir -Force | Out-Null
     }
+    # Same guard as rules: a real hook file that differs from the repo is never overwritten.
+    # Hand edits to the live hook are how ~/.agents drifted from this repo in 2026.
     foreach ($hk in (Get-ChildItem -Path "$PSScriptRoot\hooks" -File)) {
         $dest = Join-Path $HooksDir $hk.Name
-        Copy-Item -Path $hk.FullName -Destination $dest -Force
+        $existing = Get-LinkInfo -Path $dest
+        if ($existing) {
+            if ($existing.LinkType -eq 'SymbolicLink' -or $existing.LinkType -eq 'HardLink') {
+                $same = ($existing.LinkType -eq 'HardLink' -and (Test-HardLinkedTo -Path $dest -Target $hk.FullName)) -or
+                        ($existing.LinkType -eq 'SymbolicLink' -and (Test-Path -LiteralPath $dest) -and
+                         ((Resolve-Path -LiteralPath ([string]($existing.Target | Select-Object -First 1))).Path -ieq $hk.FullName))
+                if ($same) {
+                    Write-Host "  [OK]     Hook: $($hk.Name) (already linked to the repo)" -ForegroundColor Gray
+                    $installedHooks += $hk.Name
+                } else {
+                    Write-Host "  [SKIP]   Hook: $($hk.Name) is a link to something other than this repo. Left alone." -ForegroundColor Yellow
+                    $skippedHooks += $hk.Name
+                }
+                continue
+            }
+            if ((Get-FileHash -LiteralPath $dest).Hash -eq (Get-FileHash -LiteralPath $hk.FullName).Hash) {
+                Write-Host "  [SAME]   Hook: $($hk.Name) already matches the repo copy." -ForegroundColor Gray
+                $installedHooks += $hk.Name
+            } else {
+                Write-Host "  [SKIP]   Hook: $($hk.Name) is a real file that differs from the repo copy. Left alone." -ForegroundColor Yellow
+                $skippedHooks += $hk.Name
+            }
+            continue
+        }
+        Copy-Item -Path $hk.FullName -Destination $dest
         Write-Host "  [HOOK]   $($hk.Name) -> $dest" -ForegroundColor Green
         $installedHooks += $hk.Name
     }
@@ -308,14 +337,17 @@ foreach ($s in ($installedSkills | Sort-Object)) {
 if ($doInstallClaude) {
     Write-Host "Also installed to ${claudeSkillsDir} for Claude Code/Desktop ($($installedClaudeSkills.Count))."
 }
-if ($doInstallAntigravity) {
-    Write-Host "Also installed to ${antigravitySkillsDir} for Antigravity ($($installedAntigravitySkills.Count))."
-}
 
 if ($installedRules.Count -gt 0) {
     Write-Host "Active rules ($($installedRules.Count)):"
     foreach ($r in ($installedRules | Sort-Object)) {
         Write-Host "  - $r" -ForegroundColor White
+    }
+}
+if ($skippedRules.Count -gt 0) {
+    Write-Host "Rules NOT installed ($($skippedRules.Count)) - a real file or foreign link is already there:" -ForegroundColor Yellow
+    foreach ($r in ($skippedRules | Sort-Object)) {
+        Write-Host "  - $r  (compare $RulesDir\$r with rules\$r, then remove it yourself to take the repo copy)" -ForegroundColor DarkYellow
     }
 }
 
@@ -329,12 +361,16 @@ if ($installedHooks.Count -gt 0) {
     Write-Host "    PostToolUse:Bash  -> $HooksDir\cc-post-bash.ps1" -ForegroundColor DarkGray
     Write-Host "  (each as a `"type`":`"command`" hook: powershell -NoProfile -ExecutionPolicy Bypass -File `"<path>`")" -ForegroundColor DarkGray
 }
+if ($skippedHooks.Count -gt 0) {
+    Write-Host "Hooks NOT updated ($($skippedHooks.Count)) - the live file differs from the repo:" -ForegroundColor Yellow
+    foreach ($h in ($skippedHooks | Sort-Object)) {
+        Write-Host "  - $h  (compare $HooksDir\$h with hooks\$h, then remove it yourself to take the repo copy)" -ForegroundColor DarkYellow
+    }
+}
 
 Write-Host "`nOther agents:" -ForegroundColor Cyan
 Write-Host "  Cursor reads skills per-project from .cursor\skills\, not a global folder. Copy" -ForegroundColor Gray
 Write-Host "  skills\obsidian-rag\* there manually in each project where you want them." -ForegroundColor Gray
-Write-Host "  Antigravity ALSO reads a project-level <repo>\.agents\skills\, walking up to the" -ForegroundColor Gray
-Write-Host "  git root — commit that folder in a project to share skills with a team there too." -ForegroundColor Gray
 Write-Host "  ChatGPT (the chat product) doesn't scan a local folder — its Skills feature is" -ForegroundColor Gray
 Write-Host "  upload-only and limited to Business/Enterprise/Edu accounts. .agents/skills is" -ForegroundColor Gray
 Write-Host "  read by Codex, a different product. Use the pasted instructions block in" -ForegroundColor Gray

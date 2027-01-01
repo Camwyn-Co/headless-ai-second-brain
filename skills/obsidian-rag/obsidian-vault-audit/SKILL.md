@@ -73,10 +73,8 @@ not as a separate agent-driven pass:
    non-markdown subset) either way.
 4. **Stays out of the numeric Health Score**, same as Mirror Drift — a full inbox is a
    workflow-hygiene signal, not structural vault integrity.
-5. Never move or file anything automatically — this vector only reports. See
-   `obsidian-status` for the on-demand skill that offers to help file a stale backlog (for
-   non-markdown items, that offer is "here's what it is and how old it is," not "here's what
-   it says" — the skill can't read a PDF's content any more than this vector can).
+5. Never move or file anything automatically — this vector only reports. Filing the backlog
+   is the user's call.
 
 ---
 
@@ -184,7 +182,7 @@ Format the user-facing diagnostic report cleanly:
 2. **Fix Renamed Wikilinks**: Update old target stems in affected notes.
 3. **Index Orphan Notes**: Add unlinked notes into the appropriate Area MOC or `PARA-Index.md`.
 4. **Reconcile Drifted Mirrors**: Run `/obsidian-mirror` on each flagged pair.
-5. **Clear Inbox Backlog**: Run `/obsidian-status` for a filing offer, or file the notes manually.
+5. **Clear Inbox Backlog**: File or delete the stale notes by hand.
 ```
 
 ---
