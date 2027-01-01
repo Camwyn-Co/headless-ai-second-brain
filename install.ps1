@@ -274,13 +274,40 @@ if (Test-Path "$PSScriptRoot\scripts") {
 # Install Claude Code hook adapters into HooksDir — only alongside an actual Claude install,
 # same reasoning as the skills target above (these hooks are meaningless without Claude Code).
 $installedHooks = @()
+$skippedHooks = @()
 if ($doInstallClaude -and (Test-Path "$PSScriptRoot\hooks")) {
     if (-not (Test-Path $HooksDir)) {
         New-Item -ItemType Directory -Path $HooksDir -Force | Out-Null
     }
+    # Same guard as rules: a real hook file that differs from the repo is never overwritten.
+    # Hand edits to the live hook are how ~/.agents drifted from this repo in 2026.
     foreach ($hk in (Get-ChildItem -Path "$PSScriptRoot\hooks" -File)) {
         $dest = Join-Path $HooksDir $hk.Name
-        Copy-Item -Path $hk.FullName -Destination $dest -Force
+        $existing = Get-LinkInfo -Path $dest
+        if ($existing) {
+            if ($existing.LinkType -eq 'SymbolicLink' -or $existing.LinkType -eq 'HardLink') {
+                $same = ($existing.LinkType -eq 'HardLink' -and (Test-HardLinkedTo -Path $dest -Target $hk.FullName)) -or
+                        ($existing.LinkType -eq 'SymbolicLink' -and (Test-Path -LiteralPath $dest) -and
+                         ((Resolve-Path -LiteralPath ([string]($existing.Target | Select-Object -First 1))).Path -ieq $hk.FullName))
+                if ($same) {
+                    Write-Host "  [OK]     Hook: $($hk.Name) (already linked to the repo)" -ForegroundColor Gray
+                    $installedHooks += $hk.Name
+                } else {
+                    Write-Host "  [SKIP]   Hook: $($hk.Name) is a link to something other than this repo. Left alone." -ForegroundColor Yellow
+                    $skippedHooks += $hk.Name
+                }
+                continue
+            }
+            if ((Get-FileHash -LiteralPath $dest).Hash -eq (Get-FileHash -LiteralPath $hk.FullName).Hash) {
+                Write-Host "  [SAME]   Hook: $($hk.Name) already matches the repo copy." -ForegroundColor Gray
+                $installedHooks += $hk.Name
+            } else {
+                Write-Host "  [SKIP]   Hook: $($hk.Name) is a real file that differs from the repo copy. Left alone." -ForegroundColor Yellow
+                $skippedHooks += $hk.Name
+            }
+            continue
+        }
+        Copy-Item -Path $hk.FullName -Destination $dest
         Write-Host "  [HOOK]   $($hk.Name) -> $dest" -ForegroundColor Green
         $installedHooks += $hk.Name
     }
@@ -333,6 +360,12 @@ if ($installedHooks.Count -gt 0) {
     Write-Host "    SessionStart      -> $HooksDir\cc-session-start.ps1" -ForegroundColor DarkGray
     Write-Host "    PostToolUse:Bash  -> $HooksDir\cc-post-bash.ps1" -ForegroundColor DarkGray
     Write-Host "  (each as a `"type`":`"command`" hook: powershell -NoProfile -ExecutionPolicy Bypass -File `"<path>`")" -ForegroundColor DarkGray
+}
+if ($skippedHooks.Count -gt 0) {
+    Write-Host "Hooks NOT updated ($($skippedHooks.Count)) - the live file differs from the repo:" -ForegroundColor Yellow
+    foreach ($h in ($skippedHooks | Sort-Object)) {
+        Write-Host "  - $h  (compare $HooksDir\$h with hooks\$h, then remove it yourself to take the repo copy)" -ForegroundColor DarkYellow
+    }
 }
 
 Write-Host "`nOther agents:" -ForegroundColor Cyan

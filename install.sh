@@ -118,6 +118,7 @@ fi
 # deleted or overwritten. Only a symlink that already points at this repo's copy is replaced. A
 # real file that differs from the repo is skipped and listed at the end (it may hold local edits).
 SKIPPED_RULES=""
+SKIPPED_HOOKS=""
 install_rule() {
   local src="$1" dest="$2" name="$3"
   if [ -L "$dest" ]; then
@@ -191,8 +192,29 @@ if [ -n "$install_claude" ] && [ -d "$SCRIPT_DIR/hooks" ]; then
   mkdir -p "$HOOKS_DIR"
   for hk in "$SCRIPT_DIR/hooks"/*; do
     [ -f "$hk" ] || continue
-    cp "$hk" "$HOOKS_DIR/$(basename "$hk")"
-    echo "  [HOOK]  $(basename "$hk") -> $HOOKS_DIR/$(basename "$hk")"
+    hk_name="$(basename "$hk")"
+    hk_dest="$HOOKS_DIR/$hk_name"
+    # Same guard as rules: a real hook file that differs from the repo is never overwritten.
+    # Hand edits to the live hook are how ~/.agents drifted from this repo in 2026.
+    if [ -L "$hk_dest" ]; then
+      if [ "$(cd "$(dirname "$hk_dest")" && cd "$(dirname "$(readlink "$hk_dest")")" 2>/dev/null && pwd -P)/$(basename "$(readlink "$hk_dest")")" = "$(cd "$(dirname "$hk")" && pwd -P)/$hk_name" ]; then
+        echo "  [OK]    Hook: $hk_name (already linked to the repo)"
+      else
+        echo "  [SKIP]  Hook: $hk_name is a link to something other than this repo. Left alone."
+        SKIPPED_HOOKS="$SKIPPED_HOOKS $hk_name"
+      fi
+      continue
+    elif [ -e "$hk_dest" ]; then
+      if cmp -s "$hk" "$hk_dest"; then
+        echo "  [SAME]  Hook: $hk_name already matches the repo copy."
+      else
+        echo "  [SKIP]  Hook: $hk_name is a real file that differs from the repo copy. Left alone."
+        SKIPPED_HOOKS="$SKIPPED_HOOKS $hk_name"
+      fi
+      continue
+    fi
+    cp "$hk" "$hk_dest"
+    echo "  [HOOK]  $hk_name -> $hk_dest"
   done
   echo "  NOTE: add cc-session-start.ps1 (SessionStart) and cc-post-bash.ps1 (PostToolUse:Bash)"
   echo "        to ~/.claude/settings.json as \"type\":\"command\" hooks to activate them."
@@ -211,6 +233,12 @@ if [ -n "$SKIPPED_RULES" ]; then
   echo "Rules NOT installed (a real file or foreign link is already there):"
   for r in $SKIPPED_RULES; do
     echo "  - $r  (compare $RULES_DIR/$r with rules/$r, then remove it yourself to take the repo copy)"
+  done
+fi
+if [ -n "$SKIPPED_HOOKS" ]; then
+  echo "Hooks NOT updated (the live file differs from the repo):"
+  for h in $SKIPPED_HOOKS; do
+    echo "  - $h  (compare $HOOKS_DIR/$h with hooks/$h, then remove it yourself to take the repo copy)"
   done
 fi
 if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
