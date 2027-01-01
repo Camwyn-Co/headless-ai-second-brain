@@ -72,14 +72,14 @@ Every entry in `Worklog.md` represents **strictly one milestone**:
 ## Operational Guardrails
 - **Silent Check**: If `.agents/obsidian-config.json` is absent or `auto_sync.enabled` is `false`, proceed normally with development without failing or interrupting the user.
 - **Missing or Unreachable MCP Server**: If the `obsidian` MCP toolset is not configured or the server is down, do NOT fail or interrupt developer operations; append the payload to `.agents/pending-sync.json` and emit a concise 1-line non-blocking notice.
+- **Missing Vault Home — Never Auto-Create a Project Folder**: The hooks target `<projects_dir>/<repo-folder-name>/Worklog.md` unless `project_aliases` maps the repo elsewhere. If that folder doesn't exist, the repo almost always has a home under another name: an `Areas/` folder for a venture (e.g. `poeticentanglement` → `Areas/04 Poetic Entanglement`), or a differently named project. Do **not** create `Projects/<repo>/` to unblock the queue. Search the vault for the venture's name, propose the folder you found, and confirm it with the user. Then add the alias to the **global** `~/.agents/obsidian-config.json` (an alias containing `/` is used as a full vault path) and correct `target_path` in the queued entries. Never fix routing with a per-repo `.agents/obsidian-config.json`: the hooks read only one config file, so a repo copy silently freezes every other global setting for that repo. A brand-new folder is only right when the user confirms nothing exists yet. (Bit us 2026-12-02: the poeticentanglement queue sat stuck, then got a stray `Projects/poeticentanglement/` folder that had to be moved.)
 - **PARA Architecture & CODE Workflow**:
   - Organize vault context strictly according to Tiago Forte's **PARA** model: `Projects/` (active efforts), `Areas/` (ongoing standards/directives), `Resources/` (reusable references/cheatsheets), and `Archives/` (cold storage).
-  - Execute live sync following the **CODE** operating cycle: **Capture** raw commits/tasks $\rightarrow$ **Organize** into PARA $\rightarrow$ **Distill** via 1-Milestone Rollups and structured ADRs $\rightarrow$ **Express** via `Dashboard.canvas` and verified code.
-- **Worktree & Organization Routing**: If the workspace is a git worktree, route commit logs to `Projects/<ParentProject>/Worktrees/<branch>/Worklog.md` and inherit parent project overview/decisions links. If an organization namespace is configured, nest projects under `Projects/<Org>/<Project>/`.
+  - Execute live sync following the **CODE** operating cycle: **Capture** raw commits/tasks $\rightarrow$ **Organize** into PARA $\rightarrow$ **Distill** via 1-Milestone Rollups and structured ADRs $\rightarrow$ **Express** via verified code and the vault notes.
 - **Worklog Archiving Threshold**: When `<TargetProjectPath>/Worklog.md` exceeds 1,000 lines, rotate older milestone blocks into `Worklog-Archive-<YYYY>.md` (or `Archives/Worklogs/`), retaining the latest 5–10 active blocks in `Worklog.md` with an archive index link.
 - **Dynamic Quick Links**: Ensure `<TargetProjectPath>/Overview.md` contains links under `## Quick Links` to `Worklog.md`, `Tasks.md`, and `Decisions.md`.
 - **Concurrency Safety (Zero Data Loss)**:
-  - Always read note content and capture `etag` first, editing with `obsidian_edit_note`.
-  - On 412 conflicts, execute 3-attempt exponential backoff (500ms, 1500ms).
-  - If all 3 attempts fail due to active desktop edits, append the payload to `.agents/pending-sync.json`.
+  - Always read the note first, then edit it with the version check, so the edit is refused if the note changed since the read.
+  - On a conflict, re-read and retry briefly (up to 3 attempts, pausing about 500ms, then 1500ms).
+  - If it still conflicts (usually an active edit in Obsidian desktop), append the payload to `.agents/pending-sync.json`.
   - The queue automatically drains on the next sync event, or on-demand when the user runs `/obsidian-flush`.
