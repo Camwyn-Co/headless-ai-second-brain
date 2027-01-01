@@ -11,8 +11,8 @@ history, undetected until a human happened to check by hand.
 
 This is **not** the same problem as `obsidian-live-sync.md` solves (commits/tasks/decisions
 flowing into a vault Worklog) or the "collapse to one canonical copy + pointer stub" pattern
-used when two files genuinely shouldn't both carry real content (see the ManyHats `CONTEXT.md`
-ADR). A declared mirror is the opposite of that: **both copies stay real, both stay complete.**
+used when two files genuinely shouldn't both carry real content (for example, a
+repo `CONTEXT.md` reduced to a link to its vault note). A declared mirror is the opposite of that: **both copies stay real, both stay complete.**
 Never turn a mirror into a stub — that defeats the reason it exists.
 
 ## The Mirror Declaration
@@ -22,14 +22,14 @@ have no mirror, and that's the normal case.
 **In a repo file**, pointing at its vault counterpart:
 ```yaml
 mirror:
-  vault: "Areas/00 Camwyn & Co/Dispatches/The Headless Brain - Why We Stopped Opening Obsidian.md"
+  vault: "Areas/My Venture/Dispatches/My First Post.md"
 ```
 
 **In a vault note**, pointing at its repo counterpart:
 ```yaml
 mirror:
-  repo: "camwyn-and-co"
-  path: "src/notes/the-headless-brain.md"
+  repo: "my-site"
+  path: "src/notes/my-first-post.md"
 ```
 
 `repo` is the repo's folder name (matching `project_aliases` in `obsidian-config.json` where
