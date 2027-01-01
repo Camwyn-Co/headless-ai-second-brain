@@ -168,8 +168,22 @@ if ($doInstallClaude) {
     Write-Host "  Skipped — no ~/.claude/skills folder created." -ForegroundColor Gray
 }
 
-# Link or copy behavioral rules into .agents/rules
+# Link or copy behavioral rules into .agents/rules.
+# Same provenance rule the skills follow (see Remove-OwnedLinkOnly): a real file in $RulesDir
+# is never deleted or overwritten. Only a symlink that already points at this repo's copy is
+# replaced. A hard link to the repo file is already current, so it's left as is. A real file
+# that differs from the repo is skipped and listed at the end, since it may hold local edits.
+function Test-HardLinkedTo {
+    # True if $Path and $Target are the same file on disk (NTFS hard link).
+    param([string]$Path, [string]$Target)
+    $names = & fsutil hardlink list $Path 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $names) { return $false }
+    $targetNoDrive = (Resolve-Path -LiteralPath $Target).Path -replace '^[A-Za-z]:', ''
+    return [bool](@($names) | Where-Object { $_ -ieq $targetNoDrive })
+}
+
 $installedRules = @()
+$skippedRules = @()
 if (Test-Path "$PSScriptRoot\rules") {
     if (-not (Test-Path $RulesDir)) {
         New-Item -ItemType Directory -Path $RulesDir -Force | Out-Null
@@ -177,18 +191,43 @@ if (Test-Path "$PSScriptRoot\rules") {
     $ruleFiles = Get-ChildItem -Path "$PSScriptRoot\rules" -Filter "*.md"
     foreach ($rule in $ruleFiles) {
         $dest = Join-Path $RulesDir $rule.Name
-        if (Test-Path $dest) {
-            Remove-Item -Path $dest -Force
+        $existing = Get-LinkInfo -Path $dest
+
+        if ($existing) {
+            if ($existing.LinkType -eq 'SymbolicLink') {
+                $linkTarget = [string]($existing.Target | Select-Object -First 1)
+                $resolved = if ([System.IO.Path]::IsPathRooted($linkTarget)) { $linkTarget } else { Join-Path $RulesDir $linkTarget }
+                if ((Test-Path -LiteralPath $resolved) -and ((Resolve-Path -LiteralPath $resolved).Path -ieq $rule.FullName)) {
+                    Remove-Item -LiteralPath $dest -Force   # removes the link only, never a real file
+                } else {
+                    Write-Host "  [SKIP]   Rule: $($rule.Name) is a link to $linkTarget, not this repo. Left alone." -ForegroundColor Yellow
+                    $skippedRules += $rule.Name
+                    continue
+                }
+            } elseif (Test-HardLinkedTo -Path $dest -Target $rule.FullName) {
+                Write-Host "  [OK]     Rule: $($rule.Name) (already hard-linked to the repo)" -ForegroundColor Gray
+                $installedRules += $rule.Name
+                continue
+            } elseif ((Get-FileHash -LiteralPath $dest).Hash -eq (Get-FileHash -LiteralPath $rule.FullName).Hash) {
+                Write-Host "  [SAME]   Rule: $($rule.Name) is a real file identical to the repo copy. Left alone." -ForegroundColor Gray
+                $installedRules += $rule.Name
+                continue
+            } else {
+                Write-Host "  [SKIP]   Rule: $($rule.Name) is a real file that differs from the repo copy. Left alone." -ForegroundColor Yellow
+                $skippedRules += $rule.Name
+                continue
+            }
         }
+
         if ($Copy) {
-            Copy-Item -Path $rule.FullName -Destination $dest -Force
+            Copy-Item -Path $rule.FullName -Destination $dest
             Write-Host "  [COPY]   Rule: $($rule.Name)" -ForegroundColor Green
         } else {
             try {
                 New-Item -ItemType HardLink -Path $dest -Target $rule.FullName -ErrorAction Stop | Out-Null
                 Write-Host "  [LINK]   Rule: $($rule.Name)" -ForegroundColor Green
             } catch {
-                Copy-Item -Path $rule.FullName -Destination $dest -Force
+                Copy-Item -Path $rule.FullName -Destination $dest
                 Write-Host "  [COPY]   Rule: $($rule.Name)" -ForegroundColor Yellow
             }
         }
@@ -276,6 +315,12 @@ if ($installedRules.Count -gt 0) {
     Write-Host "Active rules ($($installedRules.Count)):"
     foreach ($r in ($installedRules | Sort-Object)) {
         Write-Host "  - $r" -ForegroundColor White
+    }
+}
+if ($skippedRules.Count -gt 0) {
+    Write-Host "Rules NOT installed ($($skippedRules.Count)) - a real file or foreign link is already there:" -ForegroundColor Yellow
+    foreach ($r in ($skippedRules | Sort-Object)) {
+        Write-Host "  - $r  (compare $RulesDir\$r with rules\$r, then remove it yourself to take the repo copy)" -ForegroundColor DarkYellow
     }
 }
 

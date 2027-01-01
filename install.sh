@@ -114,14 +114,46 @@ else
   echo "  Skipped — no ~/.claude/skills folder created."
 fi
 
-# Link behavioral rules
+# Link behavioral rules. Same provenance rule as the skills: a real file in $RULES_DIR is never
+# deleted or overwritten. Only a symlink that already points at this repo's copy is replaced. A
+# real file that differs from the repo is skipped and listed at the end (it may hold local edits).
+SKIPPED_RULES=""
+install_rule() {
+  local src="$1" dest="$2" name="$3"
+  if [ -L "$dest" ]; then
+    local target
+    target="$(readlink "$dest")"
+    case "$target" in /*) ;; *) target="$(dirname "$dest")/$target" ;; esac
+    if [ -e "$target" ] && [ "$(cd "$(dirname "$target")" && pwd -P)/$(basename "$target")" = "$(cd "$(dirname "$src")" && pwd -P)/$(basename "$src")" ]; then
+      rm "$dest"   # the link only, never a real file
+    else
+      echo "  [SKIP] Rule:  $name is a link to $(readlink "$dest"), not this repo. Left alone."
+      SKIPPED_RULES="$SKIPPED_RULES $name"
+      return 1
+    fi
+  elif [ -e "$dest" ]; then
+    if cmp -s "$src" "$dest"; then
+      echo "  [SAME] Rule:  $name is a real file identical to the repo copy. Left alone."
+    else
+      echo "  [SKIP] Rule:  $name is a real file that differs from the repo copy. Left alone."
+      SKIPPED_RULES="$SKIPPED_RULES $name"
+    fi
+    return 1
+  fi
+  if [ -n "$COPY" ]; then
+    cp "$src" "$dest"
+    echo "  [COPY] Rule:  $name"
+  else
+    ln -s "$src" "$dest"
+    echo "  [LINK] Rule:  $name"
+  fi
+}
+
 if [ -d "$SCRIPT_DIR/rules" ]; then
   for rule in "$SCRIPT_DIR/rules"/*.md; do
     [ -f "$rule" ] || continue
     rule_name=$(basename "$rule")
-    if link_or_copy "$rule" "$RULES_DIR/$rule_name" "$rule_name"; then
-      echo "  [LINK] Rule:  $rule_name"
-    fi
+    install_rule "$rule" "$RULES_DIR/$rule_name" "$rule_name" || true
   done
 fi
 
@@ -175,6 +207,12 @@ fi
 
 echo ""
 echo "Done."
+if [ -n "$SKIPPED_RULES" ]; then
+  echo "Rules NOT installed (a real file or foreign link is already there):"
+  for r in $SKIPPED_RULES; do
+    echo "  - $r  (compare $RULES_DIR/$r with rules/$r, then remove it yourself to take the repo copy)"
+  done
+fi
 if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
   echo "NOTE: To run 'obsidian-sync' directly, add $BIN_DIR to your PATH:"
   echo "  export PATH=\"\$PATH:$BIN_DIR\""
