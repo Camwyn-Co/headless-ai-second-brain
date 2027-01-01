@@ -6,7 +6,7 @@ in dated batches rather than copied on every change. The copied files are identi
 source except the installer banner lines.
 
 - **Source repo:** [`Camwyn-Co/camwyn-agent-skills`](https://github.com/Camwyn-Co/camwyn-agent-skills)
-- **Last refresh:** 2027-01-01, from source commit `c872b36`.
+- **Last refresh:** 2027-01-01, from source commit `e4b7b4b`.
 
 ## What's in the subset
 

@@ -62,7 +62,7 @@ first — this skill is the mechanism for *establishing* what it *maintains*.
 ## 4. Guardrails
 
 - **Never collapse a mirror into a stub.** If a mirror pair should actually become one
-  canonical copy plus a pointer (the ManyHats `CONTEXT.md` pattern), that's a different,
+  canonical copy plus a pointer (e.g. a repo `CONTEXT.md` reduced to a link), that's a different,
   deliberate decision the user makes explicitly — not something this skill or
   `content-mirror-sync.md` ever does on its own initiative.
 - **Never fabricate the other side's content** if it's unreachable this session (repo not

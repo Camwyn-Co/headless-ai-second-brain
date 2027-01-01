@@ -87,7 +87,7 @@ try {
 
     $defaultVault = if ($config.default_vault) { $config.default_vault } else { "default" }
     $projectsDir = if ($config.para -and $config.para.projects_dir) { $config.para.projects_dir } else { "Projects" }
-    # An alias containing "/" is a full vault-relative folder (e.g. "Areas/04 Poetic Entanglement")
+    # An alias containing "/" is a full vault-relative folder (e.g. "Areas/My Venture")
     $projectFolder = if ($projectName -match "/") { $projectName } else { "$projectsDir/$projectName" }
 
     $newEntry = [PSCustomObject]@{

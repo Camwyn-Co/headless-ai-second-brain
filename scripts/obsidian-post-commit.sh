@@ -53,7 +53,7 @@ if command -v jq >/dev/null 2>&1; then
 
     VAULT="$(jq -r '.default_vault // "default"' "$CONFIG_FILE" 2>/dev/null)"
     PROJECTS_DIR="$(jq -r '.para.projects_dir // .projects_dir // "Projects"' "$CONFIG_FILE" 2>/dev/null)"
-    # An alias containing "/" is a full vault-relative folder (e.g. "Areas/04 Poetic Entanglement")
+    # An alias containing "/" is a full vault-relative folder (e.g. "Areas/My Venture")
     case "$PROJECT_NAME" in
         */*) PROJECT_FOLDER="$PROJECT_NAME" ;;
         *)   PROJECT_FOLDER="$PROJECTS_DIR/$PROJECT_NAME" ;;
